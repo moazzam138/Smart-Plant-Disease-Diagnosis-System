@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import { analyzeImage } from "../services/predictionService";
+import { analyzeCucumberLeaf } from "../cucumber";
 import type { RootStackParamList } from "../navigation/types";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Preview">;
@@ -31,6 +32,20 @@ export default function PreviewScreen({ navigation, route }: Props) {
 
     setIsAnalyzing(true);
     try {
+      if (route.params.crop === "cucumber") {
+        const prediction = await analyzeCucumberLeaf({ uri: imageUri, fileName, mimeType });
+        navigation.replace("CucumberResult", {
+          imageUri,
+          disease: prediction.disease,
+          scientificName: prediction.scientificName,
+          confidence: prediction.confidence,
+          severity: prediction.severity,
+          model: prediction.model,
+          source: prediction.source,
+        });
+        return;
+      }
+
       const prediction = await analyzeImage({ uri: imageUri, fileName, mimeType });
       navigation.replace("Result", {
         imageUri,
@@ -102,26 +117,26 @@ export default function PreviewScreen({ navigation, route }: Props) {
           </Text>
         </View>
 
-          <TouchableOpacity
-            style={[styles.analyzeButton, isAnalyzing && styles.analyzeButtonDisabled]}
-            onPress={handleAnalyzeImage}
-            disabled={isAnalyzing}
+        <TouchableOpacity
+          style={[styles.analyzeButton, isAnalyzing && styles.analyzeButtonDisabled]}
+          onPress={handleAnalyzeImage}
+          disabled={isAnalyzing}
           activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: isAnalyzing, busy: isAnalyzing }}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: isAnalyzing, busy: isAnalyzing }}
         >
-            {isAnalyzing ? (
-              <>
-                <ActivityIndicator color="#07100E" />
-                <Text style={styles.analyzeText}>Analyzing...</Text>
-              </>
-            ) : (
-              <>
-                <Ionicons name="sparkles-outline" size={22} color="#07100E" />
-                <Text style={styles.analyzeText}>Analyze Leaf</Text>
-                <Ionicons name="arrow-forward" size={21} color="#07100E" />
-              </>
-            )}
+          {isAnalyzing ? (
+            <>
+              <ActivityIndicator color="#07100E" />
+              <Text style={styles.analyzeText}>Analyzing...</Text>
+            </>
+          ) : (
+            <>
+              <Ionicons name="sparkles-outline" size={22} color="#07100E" />
+              <Text style={styles.analyzeText}>Analyze Leaf</Text>
+              <Ionicons name="arrow-forward" size={21} color="#07100E" />
+            </>
+          )}
         </TouchableOpacity>
       </View>
     </SafeAreaView>

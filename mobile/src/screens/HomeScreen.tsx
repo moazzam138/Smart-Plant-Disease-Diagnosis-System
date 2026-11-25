@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
+import CropSelector from "../components/CropSelector";
 
 /* ============================================================= */
 /* DESIGN TOKENS */
@@ -494,22 +495,7 @@ function Welcome() {
         </View>
       </View>
 
-      <ScalePressable
-        style={styles.farmSelector}
-        accessibilityLabel="Active farm: Tomato Farm"
-        scaleTo={0.96}
-      >
-        <View style={styles.farmSelectorIcon}>
-          <Ionicons name="leaf-outline" size={14} color={COLORS.primary} />
-        </View>
-
-        <View>
-          <Text style={styles.farmSelectorLabel}>Active farm</Text>
-          <Text style={styles.farmSelectorName}>Tomato Farm</Text>
-        </View>
-
-        <Ionicons name="chevron-down" size={14} color={COLORS.muted} />
-      </ScalePressable>
+      <CropSelector />
     </View>
   );
 }
