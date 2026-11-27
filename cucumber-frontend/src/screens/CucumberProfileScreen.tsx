@@ -1,15 +1,11 @@
 import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
-} from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CUCUMBER_COLORS, CUCUMBER_RADIUS, CUCUMBER_SPACING } from "../theme/colors";
+import { CUCUMBER_COLORS, CUCUMBER_GRADIENTS, CUCUMBER_RADIUS, CUCUMBER_SPACING } from "../theme/colors";
+import { CucumberGradient } from "../components/CucumberGradient";
+import { BotanicalBackdrop, BotanicalLeaf, Tendril } from "../components/CucumberLeafArt";
+import { IconTile, SectionHeader } from "../components/CucumberUI";
 
 type MenuItemProps = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -17,55 +13,32 @@ type MenuItemProps = {
   subtitle?: string;
   onPress?: () => void;
   danger?: boolean;
+  isLast?: boolean;
 };
 
-function MenuItem({
-  icon,
-  title,
-  subtitle,
-  onPress,
-  danger = false,
-}: MenuItemProps) {
+function MenuItem({ icon, title, subtitle, onPress, danger = false, isLast = false }: MenuItemProps) {
   return (
-    <TouchableOpacity
-      style={styles.menuItem}
-      activeOpacity={0.7}
+    <Pressable
+      style={({ pressed }) => [styles.menuItem, !isLast && styles.menuDivider, pressed && styles.menuPressed]}
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={title}
     >
-      <View
-        style={[
-          styles.menuIcon,
-          danger && styles.dangerIcon,
-        ]}
-      >
-        <Ionicons
-          name={icon}
-          size={19}
-          color={danger ? CUCUMBER_COLORS.danger : CUCUMBER_COLORS.primary}
-        />
-      </View>
+      <IconTile icon={icon} tone={danger ? "danger" : "mint"} size={40} iconSize={19} />
 
       <View style={styles.menuTextContainer}>
-        <Text
-          style={[
-            styles.menuTitle,
-            danger && { color: CUCUMBER_COLORS.danger },
-          ]}
-        >
-          {title}
-        </Text>
-
-        {subtitle ? (
-          <Text style={styles.menuSubtitle}>{subtitle}</Text>
-        ) : null}
+        <Text style={[styles.menuTitle, danger && { color: CUCUMBER_COLORS.danger }]}>{title}</Text>
+        {subtitle ? <Text style={styles.menuSubtitle}>{subtitle}</Text> : null}
       </View>
 
-      <Ionicons
-        name="chevron-forward"
-        size={18}
-        color={CUCUMBER_COLORS.textSecondary}
-      />
-    </TouchableOpacity>
+      <View style={[styles.menuChevron, danger && { backgroundColor: CUCUMBER_COLORS.dangerBg }]}>
+        <Ionicons
+          name="chevron-forward"
+          size={15}
+          color={danger ? CUCUMBER_COLORS.danger : CUCUMBER_COLORS.textSecondary}
+        />
+      </View>
+    </Pressable>
   );
 }
 
@@ -82,11 +55,9 @@ export default function CucumberProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.container}
-      >
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+      <BotanicalBackdrop height={240} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.container}>
         {/* HEADER */}
         <View style={styles.header}>
           <Text style={styles.title}>Farm Profile</Text>
@@ -95,15 +66,30 @@ export default function CucumberProfileScreen() {
 
         {/* PROFILE CARD */}
         <View style={styles.profileCard}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>M</Text>
+          <CucumberGradient colors={CUCUMBER_GRADIENTS.hero} steps={24} />
+          <View style={styles.profileGlow} />
+          <BotanicalLeaf size={120} rotate={-30} opacity={0.07} style={{ right: -34, top: -40 }} />
+          <BotanicalLeaf size={50} rotate={40} opacity={0.1} outline style={{ right: 70, bottom: 10 }} />
+          <Tendril size={30} rotate={-20} opacity={0.25} style={{ right: 20, bottom: 30 }} />
+
+          <View style={styles.avatarRing}>
+            <View style={styles.avatar}>
+              <CucumberGradient colors={CUCUMBER_GRADIENTS.cta} steps={12} />
+              <Text style={styles.avatarText}>M</Text>
+            </View>
+            <View style={styles.avatarBadge}>
+              <Ionicons name="leaf" size={10} color={CUCUMBER_COLORS.onPrimary} />
+            </View>
           </View>
 
           <View style={styles.profileDetails}>
             <Text style={styles.name}>Moazzam</Text>
-            <Text style={styles.location}>Bareilly, U.P., India</Text>
+            <View style={styles.locationRow}>
+              <Ionicons name="location-outline" size={12} color={CUCUMBER_COLORS.textSecondary} />
+              <Text style={styles.location}>Bareilly, U.P., India</Text>
+            </View>
             <View style={styles.activeFarmPill}>
-              <Ionicons name="leaf" size={12} color={CUCUMBER_COLORS.primary} />
+              <View style={styles.activeDot} />
               <Text style={styles.activeFarmText}>Active Farm: Cucumber Farm</Text>
             </View>
           </View>
@@ -111,7 +97,7 @@ export default function CucumberProfileScreen() {
 
         {/* FARM SETTINGS */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Cucumber Farm Configuration</Text>
+          <SectionHeader title="Cucumber Farm Configuration" />
           <View style={styles.menuGroup}>
             <MenuItem
               icon="grid-outline"
@@ -130,13 +116,14 @@ export default function CucumberProfileScreen() {
               title="Mildew Humidity Alerts"
               subtitle="Enabled (>80% RH threshold)"
               onPress={() => handleAction("Disease Alerts")}
+              isLast
             />
           </View>
         </View>
 
         {/* APPLICATION SETTINGS */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Preferences & Support</Text>
+          <SectionHeader title="Preferences & Support" />
           <View style={styles.menuGroup}>
             <MenuItem
               icon="cloud-download-outline"
@@ -150,16 +137,16 @@ export default function CucumberProfileScreen() {
               subtitle="Chat with crop advisory team"
               onPress={() => handleAction("Agronomist Helpdesk")}
             />
-            <MenuItem
-              icon="log-out-outline"
-              title="Log Out"
-              danger
-              onPress={handleLogout}
-            />
+            <MenuItem icon="log-out-outline" title="Log Out" danger onPress={handleLogout} isLast />
           </View>
         </View>
 
-        <View style={{ height: 110 }} />
+        <View style={styles.footer}>
+          <Ionicons name="leaf" size={12} color={CUCUMBER_COLORS.faint} />
+          <Text style={styles.footerText}>AgriCare AI • Cucumber Module</Text>
+        </View>
+
+        <View style={{ height: 40 }} />
       </ScrollView>
     </SafeAreaView>
   );
@@ -172,87 +159,121 @@ const styles = StyleSheet.create({
   },
   container: {
     paddingHorizontal: CUCUMBER_SPACING.xl,
-    paddingTop: CUCUMBER_SPACING.sm,
+    paddingTop: CUCUMBER_SPACING.md,
   },
   header: {
-    marginBottom: CUCUMBER_SPACING.lg,
+    marginBottom: CUCUMBER_SPACING.xl,
   },
   title: {
-    fontSize: 26,
+    fontSize: 27,
     fontWeight: "900",
     color: CUCUMBER_COLORS.text,
+    letterSpacing: -0.6,
+    marginBottom: 3,
   },
   subtitle: {
     fontSize: 13,
     color: CUCUMBER_COLORS.textSecondary,
-    marginTop: 2,
   },
   profileCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: CUCUMBER_COLORS.card,
-    borderRadius: CUCUMBER_RADIUS.xl,
-    padding: CUCUMBER_SPACING.lg,
+    gap: CUCUMBER_SPACING.lg,
+    borderRadius: CUCUMBER_RADIUS.xxl,
+    padding: CUCUMBER_SPACING.xl,
     borderWidth: 1,
-    borderColor: CUCUMBER_COLORS.border,
-    marginBottom: CUCUMBER_SPACING.xl,
-    gap: CUCUMBER_SPACING.md,
+    borderColor: CUCUMBER_COLORS.heroBorder,
+    marginBottom: CUCUMBER_SPACING.xxl,
+    overflow: "hidden",
+  },
+  profileGlow: {
+    position: "absolute",
+    top: -70,
+    left: -50,
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: "#3FE3A214",
+  },
+  avatarRing: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    padding: 3,
+    borderWidth: 1.5,
+    borderColor: CUCUMBER_COLORS.primary,
   },
   avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: CUCUMBER_COLORS.primaryDark,
-    borderWidth: 2,
-    borderColor: CUCUMBER_COLORS.primary,
+    flex: 1,
+    borderRadius: 33,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
   },
   avatarText: {
-    fontSize: 24,
+    fontSize: 26,
     fontWeight: "900",
-    color: CUCUMBER_COLORS.primary,
+    color: CUCUMBER_COLORS.onPrimary,
+  },
+  avatarBadge: {
+    position: "absolute",
+    right: -2,
+    bottom: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: CUCUMBER_COLORS.lime,
+    borderWidth: 2,
+    borderColor: CUCUMBER_COLORS.hero,
+    alignItems: "center",
+    justifyContent: "center",
   },
   profileDetails: {
     flex: 1,
   },
   name: {
-    fontSize: 18,
-    fontWeight: "800",
+    fontSize: 21,
+    fontWeight: "900",
     color: CUCUMBER_COLORS.text,
-    marginBottom: 2,
+    letterSpacing: -0.4,
+    marginBottom: 3,
+  },
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginBottom: 10,
   },
   location: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: CUCUMBER_COLORS.textSecondary,
-    marginBottom: 6,
+    fontWeight: "600",
   },
   activeFarmPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    backgroundColor: `${CUCUMBER_COLORS.primary}18`,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: CUCUMBER_RADIUS.full,
     alignSelf: "flex-start",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: CUCUMBER_RADIUS.full,
+    backgroundColor: "#03130C80",
+    borderWidth: 1,
+    borderColor: CUCUMBER_COLORS.borderStrong,
+  },
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: CUCUMBER_COLORS.lime,
   },
   activeFarmText: {
     fontSize: 11,
-    fontWeight: "700",
+    fontWeight: "800",
     color: CUCUMBER_COLORS.primary,
   },
   section: {
-    marginBottom: CUCUMBER_SPACING.xl,
-  },
-  sectionHeader: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: CUCUMBER_COLORS.muted,
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 8,
-    marginLeft: 4,
+    marginBottom: CUCUMBER_SPACING.xxl,
   },
   menuGroup: {
     backgroundColor: CUCUMBER_COLORS.card,
@@ -264,34 +285,48 @@ const styles = StyleSheet.create({
   menuItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    gap: CUCUMBER_SPACING.md,
+    paddingVertical: CUCUMBER_SPACING.md + 2,
+    paddingHorizontal: CUCUMBER_SPACING.lg,
+  },
+  menuDivider: {
     borderBottomWidth: 1,
-    borderBottomColor: CUCUMBER_COLORS.border,
+    borderBottomColor: CUCUMBER_COLORS.borderSoft,
   },
-  menuIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: CUCUMBER_RADIUS.md,
-    backgroundColor: `${CUCUMBER_COLORS.primary}18`,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  dangerIcon: {
-    backgroundColor: `${CUCUMBER_COLORS.danger}18`,
+  menuPressed: {
+    backgroundColor: CUCUMBER_COLORS.cardHover,
   },
   menuTextContainer: {
     flex: 1,
   },
   menuTitle: {
-    fontSize: 15,
-    fontWeight: "700",
+    fontSize: 14.5,
+    fontWeight: "800",
     color: CUCUMBER_COLORS.text,
-    marginBottom: 2,
   },
   menuSubtitle: {
     fontSize: 12,
     color: CUCUMBER_COLORS.textSecondary,
+    marginTop: 2,
+  },
+  menuChevron: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    backgroundColor: CUCUMBER_COLORS.cardAlt,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  footerText: {
+    fontSize: 11.5,
+    color: CUCUMBER_COLORS.faint,
+    fontWeight: "700",
+    letterSpacing: 0.3,
   },
 });

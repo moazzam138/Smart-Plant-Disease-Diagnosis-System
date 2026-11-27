@@ -15,3 +15,7 @@ export { default as CucumberTreatmentScreen } from "./screens/CucumberTreatmentS
 export { default as CucumberHistoryScreen } from "./screens/CucumberHistoryScreen";
 export { default as CucumberInsightsScreen } from "./screens/CucumberInsightsScreen";
 export { default as CucumberProfileScreen } from "./screens/CucumberProfileScreen";
+
+// Cucumber-specific UI components
+export { default as CucumberTabBar } from "./components/CucumberTabBar";
+export { default as CucumberFarmSelector } from "./components/CucumberFarmSelector";

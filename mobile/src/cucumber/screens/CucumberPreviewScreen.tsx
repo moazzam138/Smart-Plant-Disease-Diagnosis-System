@@ -1,18 +1,12 @@
 import React, { useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  TouchableOpacity,
-} from "react-native";
+import { Alert, View, Text, StyleSheet, Image } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import { CUCUMBER_COLORS, CUCUMBER_RADIUS, CUCUMBER_SPACING } from "../theme/colors";
 import { analyzeCucumberLeaf } from "../services/cucumberPredictionService";
+import { BotanicalBackdrop } from "../components/CucumberLeafArt";
+import { CropBadge, EmptyState, GlassCard, IconTile, PrimaryButton, ScreenHeader } from "../components/CucumberUI";
 
 export default function CucumberPreviewScreen() {
   const navigation = useNavigation<any>();
@@ -56,17 +50,12 @@ export default function CucumberPreviewScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right", "bottom"]}>
+      <BotanicalBackdrop height={240} />
       <View style={styles.container}>
-        {/* TOP BAR */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-            <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Preview Cucumber Leaf</Text>
-          <View style={{ width: 24 }} />
-        </View>
+        <ScreenHeader title="Preview Cucumber Leaf" onBack={() => navigation.goBack()} />
 
+        <CropBadge label="Quality Check" icon="eye-outline" tone="lime" style={{ marginBottom: 10 }} />
         <Text style={styles.title}>Review Leaf Quality</Text>
         <Text style={styles.subtitle}>
           Ensure veins and spots on the cucumber leaf are sharply visible before AI diagnosis.
@@ -74,43 +63,45 @@ export default function CucumberPreviewScreen() {
 
         <View style={styles.imageContainer}>
           {imageUri ? (
-            <Image
-              source={{ uri: imageUri }}
-              style={styles.image}
-              resizeMode="cover"
-            />
+            <>
+              <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
+              <View style={styles.cornerOverlay} pointerEvents="none">
+                <View style={[styles.corner, styles.cTL]} />
+                <View style={[styles.corner, styles.cTR]} />
+                <View style={[styles.corner, styles.cBL]} />
+                <View style={[styles.corner, styles.cBR]} />
+              </View>
+            </>
           ) : (
-            <View style={styles.noImage}>
-              <Ionicons name="image-outline" size={48} color={CUCUMBER_COLORS.muted} />
-              <Text style={styles.noImageText}>No photo selected</Text>
-            </View>
+            <EmptyState icon="image-outline" title="No photo selected" style={styles.noImage} />
           )}
         </View>
 
-        <View style={styles.infoCard}>
-          <Ionicons name="information-circle-outline" size={22} color={CUCUMBER_COLORS.primary} />
-          <Text style={styles.infoText}>
-            Clear leaf focus helps differentiate Powdery Mildew from Downy Mildew and nutritional chlorosis.
-          </Text>
-        </View>
+        <GlassCard style={styles.infoCard}>
+          <View style={styles.infoRow}>
+            <IconTile icon="information-circle-outline" tone="mint" size={38} iconSize={19} />
+            <Text style={styles.infoText}>
+              Clear leaf focus helps differentiate Powdery Mildew from Downy Mildew and nutritional chlorosis.
+            </Text>
+          </View>
+        </GlassCard>
 
         {/* BOTTOM ACTION */}
         <View style={styles.bottomBar}>
-          <TouchableOpacity
-            style={[styles.analyzeButton, isAnalyzing && styles.buttonDisabled]}
-            onPress={handleAnalyzeImage}
+          <PrimaryButton
+            label={isAnalyzing ? "Analyzing Cucumber Leaf..." : "Run AI Diagnosis"}
+            icon="sparkles"
+            loading={isAnalyzing}
             disabled={isAnalyzing}
-            activeOpacity={0.85}
-          >
-            {isAnalyzing ? (
-              <ActivityIndicator size="small" color={CUCUMBER_COLORS.onPrimary} />
-            ) : (
-              <Ionicons name="sparkles" size={20} color={CUCUMBER_COLORS.onPrimary} />
-            )}
-            <Text style={styles.analyzeButtonText}>
-              {isAnalyzing ? "Analyzing Cucumber Leaf..." : "Run AI Diagnosis"}
-            </Text>
-          </TouchableOpacity>
+            trailingIcon={isAnalyzing ? null : "arrow-forward"}
+            onPress={handleAnalyzeImage}
+          />
+          {isAnalyzing ? (
+            <View style={styles.analyzingHint}>
+              <Ionicons name="pulse" size={13} color={CUCUMBER_COLORS.primary} />
+              <Text style={styles.analyzingHintText}>Running cucumber AI diagnosis…</Text>
+            </View>
+          ) : null}
         </View>
       </View>
     </SafeAreaView>
@@ -127,37 +118,29 @@ const styles = StyleSheet.create({
     paddingHorizontal: CUCUMBER_SPACING.xl,
     paddingTop: CUCUMBER_SPACING.sm,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: CUCUMBER_SPACING.lg,
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: CUCUMBER_COLORS.text,
-  },
   title: {
-    fontSize: 24,
+    fontSize: 25,
     fontWeight: "900",
     color: CUCUMBER_COLORS.text,
+    letterSpacing: -0.5,
     marginBottom: 6,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 13.5,
     color: CUCUMBER_COLORS.textSecondary,
-    lineHeight: 18,
+    lineHeight: 20,
     marginBottom: CUCUMBER_SPACING.lg,
   },
   imageContainer: {
     width: "100%",
-    height: 340,
-    borderRadius: CUCUMBER_RADIUS.xl,
+    flexShrink: 1,
+    aspectRatio: 1.05,
+    maxHeight: 360,
+    borderRadius: CUCUMBER_RADIUS.xxl,
     overflow: "hidden",
     backgroundColor: CUCUMBER_COLORS.card,
-    borderWidth: 1.5,
-    borderColor: CUCUMBER_COLORS.borderStrong,
+    borderWidth: 1,
+    borderColor: CUCUMBER_COLORS.primary,
     marginBottom: CUCUMBER_SPACING.lg,
   },
   image: {
@@ -166,49 +149,56 @@ const styles = StyleSheet.create({
   },
   noImage: {
     flex: 1,
-    alignItems: "center",
     justifyContent: "center",
+    borderWidth: 0,
+    borderRadius: 0,
   },
-  noImageText: {
-    color: CUCUMBER_COLORS.muted,
-    marginTop: 8,
-    fontSize: 14,
+  cornerOverlay: {
+    position: "absolute",
+    top: 14,
+    left: 14,
+    right: 14,
+    bottom: 14,
   },
+  corner: {
+    position: "absolute",
+    width: 26,
+    height: 26,
+    borderColor: CUCUMBER_COLORS.lime,
+  },
+  cTL: { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 10 },
+  cTR: { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 10 },
+  cBL: { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 10 },
+  cBR: { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 10 },
   infoCard: {
+    padding: CUCUMBER_SPACING.md + 2,
+  },
+  infoRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: CUCUMBER_COLORS.card,
-    borderRadius: CUCUMBER_RADIUS.lg,
-    padding: CUCUMBER_SPACING.lg,
-    borderWidth: 1,
-    borderColor: CUCUMBER_COLORS.border,
   },
   infoText: {
     flex: 1,
-    fontSize: 12,
+    fontSize: 12.5,
     color: CUCUMBER_COLORS.textSecondary,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   bottomBar: {
     marginTop: "auto",
-    paddingBottom: CUCUMBER_SPACING.xl,
+    paddingTop: CUCUMBER_SPACING.lg,
+    paddingBottom: CUCUMBER_SPACING.md,
   },
-  analyzeButton: {
+  analyzingHint: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-    backgroundColor: CUCUMBER_COLORS.primary,
-    borderRadius: CUCUMBER_RADIUS.lg,
-    paddingVertical: 16,
+    gap: 6,
+    marginTop: 10,
   },
-  buttonDisabled: {
-    opacity: 0.65,
-  },
-  analyzeButtonText: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: CUCUMBER_COLORS.onPrimary,
+  analyzingHintText: {
+    fontSize: 12,
+    color: CUCUMBER_COLORS.textSecondary,
+    fontWeight: "600",
   },
 });

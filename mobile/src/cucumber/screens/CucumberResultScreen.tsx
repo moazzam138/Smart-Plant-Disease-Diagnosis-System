@@ -1,20 +1,31 @@
 import React, { useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  View,
-  Text,
-  StyleSheet,
-  Image,
-  ScrollView,
-  TouchableOpacity,
-} from "react-native";
+import { Alert, View, Text, StyleSheet, Image, ScrollView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
-import { CUCUMBER_COLORS, CUCUMBER_RADIUS, CUCUMBER_SPACING } from "../theme/colors";
+import {
+  CUCUMBER_COLORS,
+  CUCUMBER_GRADIENTS,
+  CUCUMBER_RADIUS,
+  CUCUMBER_SPACING,
+  CUCUMBER_TONES,
+  CucumberTone,
+} from "../theme/colors";
 import { saveCucumberPrediction } from "../services/cucumberHistoryService";
 import { getCucumberDiseaseByKey } from "../data/cucumberDiseases";
+import { CucumberGradient } from "../components/CucumberGradient";
+import { BotanicalBackdrop, BotanicalLeaf, CucumberLeaf } from "../components/CucumberLeafArt";
+import {
+  BulletRow,
+  GhostButton,
+  GlassCard,
+  IconTile,
+  PrimaryButton,
+  ScreenHeader,
+  SecondaryButton,
+  SectionHeader,
+  StatusChip,
+} from "../components/CucumberUI";
 
 export default function CucumberResultScreen() {
   const navigation = useNavigation<any>();
@@ -113,81 +124,99 @@ export default function CucumberResultScreen() {
     navigation.navigate("MainTabs", { screen: "Scan" });
   };
 
+  const severityTone: CucumberTone = isHealthy ? "mint" : severity === "Severe" ? "danger" : "amber";
+  const st = CUCUMBER_TONES[severityTone];
+  const confidencePct = Math.max(0, Math.min(100, Number(confidence) || 0));
+
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
+      <BotanicalBackdrop height={240} />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
         {/* HEADER */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-            <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Cucumber Leaf Diagnosis</Text>
-          <View style={{ width: 24 }} />
-        </View>
+        <ScreenHeader title="Cucumber Leaf Diagnosis" onBack={() => navigation.goBack()} />
 
         {/* CROP IDENTIFIER PILL */}
         <View style={styles.cropIdentifier}>
-          <Ionicons name="leaf" size={13} color={CUCUMBER_COLORS.primary} />
-          <Text style={styles.cropIdentifierText}>Cucumber Farm Diagnosis • {scanTimestamp}</Text>
+          <Ionicons name="leaf" size={12} color={CUCUMBER_COLORS.primary} />
+          <Text style={styles.cropIdentifierText} numberOfLines={1}>
+            Cucumber Farm Diagnosis • {scanTimestamp}
+          </Text>
         </View>
 
         {/* IMAGE PREVIEW */}
-        <View style={styles.imageContainer}>
+        <View style={[styles.imageContainer, { borderColor: st.border }]}>
           {imageUri ? (
-            <Image
-              source={{ uri: imageUri }}
-              style={styles.image}
-              resizeMode="cover"
-            />
+            <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
           ) : (
             <View style={styles.imagePlaceholder}>
-              <Ionicons name="leaf" size={48} color={CUCUMBER_COLORS.primary} />
+              <CucumberGradient colors={CUCUMBER_GRADIENTS.hero} steps={20} />
+              <CucumberLeaf size={110} />
               <Text style={styles.imagePlaceholderText}>Cucumber Foliage</Text>
             </View>
           )}
+          {imageUri ? <View style={styles.imageShade} /> : null}
+          <View style={styles.imageChipRow}>
+            <StatusChip
+              label={isHealthy ? "No disease detected" : "Disease detected"}
+              tone={severityTone}
+              pulse
+              style={styles.imageChip}
+            />
+          </View>
         </View>
 
         {/* RESULT CARD */}
-        <View style={styles.resultCard}>
+        <View style={[styles.resultCard, { borderColor: st.border }]}>
+          <CucumberGradient colors={["#0E2A20", "#0A1612"]} steps={20} />
+          <BotanicalLeaf size={120} rotate={-30} opacity={0.05} style={{ right: -36, top: -30 }} />
+          <View style={[styles.resultAccent, { backgroundColor: st.fg }]} />
+
           <View style={styles.resultHeader}>
             <View style={{ flex: 1 }}>
               <Text style={styles.label}>DIAGNOSED CONDITION</Text>
               <Text style={styles.disease}>{disease}</Text>
-              {resolvedScientific ? (
-                <Text style={styles.scientificName}>{resolvedScientific}</Text>
-              ) : null}
+              {resolvedScientific ? <Text style={styles.scientificName}>{resolvedScientific}</Text> : null}
             </View>
 
-            <View style={[styles.statusIconBox, isHealthy ? styles.iconHealthy : styles.iconDisease]}>
+            <View
+              style={[
+                styles.statusIconBox,
+                isHealthy ? styles.iconHealthy : { backgroundColor: st.bg, borderColor: st.border },
+              ]}
+            >
               <Ionicons
                 name={isHealthy ? "checkmark" : "alert"}
-                size={22}
-                color={isHealthy ? CUCUMBER_COLORS.onPrimary : CUCUMBER_COLORS.warning}
+                size={24}
+                color={isHealthy ? CUCUMBER_COLORS.onPrimary : st.fg}
               />
             </View>
           </View>
 
           {/* CONFIDENCE BAR */}
           <View style={styles.confidenceRow}>
-            <Text style={styles.confidenceLabel}>AI Diagnostic Confidence</Text>
-            <Text style={styles.confidenceValue}>{confidence}%</Text>
+            <View>
+              <Text style={styles.confidenceLabel}>AI Diagnostic Confidence</Text>
+            </View>
+            <Text style={styles.confidenceValue}>
+              {confidence}
+              <Text style={styles.confidencePct}>%</Text>
+            </Text>
           </View>
 
           <View style={styles.progressBackground}>
-            <View style={[styles.progressFill, { width: `${confidence}%` }]} />
+            <View style={[styles.progressFill, { width: `${confidencePct}%` }]}>
+              <CucumberGradient colors={CUCUMBER_GRADIENTS.lime} direction="horizontal" steps={14} />
+            </View>
           </View>
 
           {/* SEVERITY INDICATOR */}
-          <View style={styles.severityBox}>
+          <View style={[styles.severityBox, { backgroundColor: st.bg, borderColor: st.border }]}>
             <Ionicons
               name={severity === "Severe" ? "alert-circle" : "warning-outline"}
               size={20}
               color={severity === "Severe" ? CUCUMBER_COLORS.danger : CUCUMBER_COLORS.warning}
             />
-            <View>
+            <View style={{ flex: 1 }}>
               <Text style={styles.severityLabel}>Severity Level</Text>
               <Text
                 style={[
@@ -199,11 +228,29 @@ export default function CucumberResultScreen() {
                 {severity}
               </Text>
             </View>
+            <View style={styles.severityScale}>
+              {["Mild", "Moderate", "Severe"].map((lvl) => (
+                <View
+                  key={lvl}
+                  style={[
+                    styles.severityTick,
+                    lvl === severity && { backgroundColor: st.fg, height: 16 },
+                  ]}
+                />
+              ))}
+            </View>
           </View>
         </View>
 
         {/* DATA SOURCE & TRANSPARENCY NOTICE */}
-        <View style={styles.sourceNotice}>
+        <View
+          style={[
+            styles.sourceNotice,
+            source === "mock"
+              ? { borderColor: CUCUMBER_TONES.amber.border, backgroundColor: CUCUMBER_TONES.amber.bg }
+              : { borderColor: CUCUMBER_TONES.mint.border, backgroundColor: CUCUMBER_TONES.mint.bg },
+          ]}
+        >
           <Ionicons
             name={source === "mock" ? "flask-outline" : "cloud-done-outline"}
             size={18}
@@ -218,75 +265,47 @@ export default function CucumberResultScreen() {
 
         {/* SYMPTOMS SECTION */}
         {symptoms && symptoms.length > 0 ? (
-          <View style={styles.detailSection}>
-            <View style={styles.detailHeader}>
-              <Ionicons name="eye-outline" size={18} color={CUCUMBER_COLORS.primary} />
-              <Text style={styles.detailTitle}>Observed Symptoms</Text>
+          <GlassCard style={styles.detailSection} accent="mint">
+            <SectionHeader title="Observed Symptoms" icon="eye-outline" tone="mint" />
+            <View style={styles.bullets}>
+              {symptoms.map((symptom: string, idx: number) => (
+                <BulletRow key={idx} text={symptom} tone="mint" />
+              ))}
             </View>
-            {symptoms.map((symptom: string, idx: number) => (
-              <View key={idx} style={styles.bulletRow}>
-                <View style={styles.bulletDot} />
-                <Text style={styles.bulletText}>{symptom}</Text>
-              </View>
-            ))}
-          </View>
+          </GlassCard>
         ) : null}
 
         {/* POSSIBLE CAUSES */}
         {causes && causes.length > 0 ? (
-          <View style={styles.detailSection}>
-            <View style={styles.detailHeader}>
-              <Ionicons name="help-circle-outline" size={18} color={CUCUMBER_COLORS.warning} />
-              <Text style={styles.detailTitle}>Likely Causes & Vectors</Text>
+          <GlassCard style={styles.detailSection} accent="amber">
+            <SectionHeader title="Likely Causes & Vectors" icon="help-circle-outline" tone="amber" />
+            <View style={styles.bullets}>
+              {causes.map((cause: string, idx: number) => (
+                <BulletRow key={idx} text={cause} tone="amber" />
+              ))}
             </View>
-            {causes.map((cause: string, idx: number) => (
-              <View key={idx} style={styles.bulletRow}>
-                <View style={[styles.bulletDot, { backgroundColor: CUCUMBER_COLORS.warning }]} />
-                <Text style={styles.bulletText}>{cause}</Text>
-              </View>
-            ))}
-          </View>
+          </GlassCard>
         ) : null}
 
         {/* PRIMARY ACTIONS */}
-        <TouchableOpacity
-          style={styles.treatmentButton}
+        <PrimaryButton
+          label="View Treatment & Prevention"
+          icon="medkit-outline"
           onPress={viewTreatment}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="medkit-outline" size={20} color={CUCUMBER_COLORS.onPrimary} />
-          <Text style={styles.treatmentButtonText}>View Treatment & Prevention</Text>
-          <Ionicons name="arrow-forward" size={18} color={CUCUMBER_COLORS.onPrimary} />
-        </TouchableOpacity>
+          style={{ marginBottom: CUCUMBER_SPACING.md }}
+        />
 
-        <TouchableOpacity
-          style={styles.saveButton}
-          onPress={saveToHistory}
+        <SecondaryButton
+          label={isSaved ? "Saved in Cucumber History" : "Save to Cucumber History"}
+          icon={isSaved ? "checkmark-circle-outline" : "bookmark-outline"}
+          loading={isSaving}
           disabled={isSaving || isSaved}
-          activeOpacity={0.8}
-        >
-          {isSaving ? (
-            <ActivityIndicator size="small" color={CUCUMBER_COLORS.primary} />
-          ) : (
-            <Ionicons
-              name={isSaved ? "checkmark-circle-outline" : "bookmark-outline"}
-              size={20}
-              color={CUCUMBER_COLORS.primary}
-            />
-          )}
-          <Text style={styles.saveButtonText}>
-            {isSaved ? "Saved in Cucumber History" : "Save to Cucumber History"}
-          </Text>
-        </TouchableOpacity>
+          tone={isSaved ? "lime" : "mint"}
+          onPress={saveToHistory}
+          style={{ marginBottom: CUCUMBER_SPACING.xs }}
+        />
 
-        <TouchableOpacity
-          style={styles.scanAnotherButton}
-          onPress={scanAnotherLeaf}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="scan-outline" size={20} color="#FFFFFF" />
-          <Text style={styles.scanAnotherButtonText}>Scan Another Cucumber Leaf</Text>
-        </TouchableOpacity>
+        <GhostButton label="Scan Another Cucumber Leaf" icon="scan-outline" onPress={scanAnotherLeaf} />
 
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -303,42 +322,57 @@ const styles = StyleSheet.create({
     paddingHorizontal: CUCUMBER_SPACING.xl,
     paddingTop: CUCUMBER_SPACING.sm,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: CUCUMBER_SPACING.md,
-  },
-  headerTitle: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: CUCUMBER_COLORS.text,
-  },
   cropIdentifier: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     marginBottom: CUCUMBER_SPACING.md,
     alignSelf: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: CUCUMBER_RADIUS.full,
+    backgroundColor: CUCUMBER_COLORS.card,
+    borderWidth: 1,
+    borderColor: CUCUMBER_COLORS.border,
+    maxWidth: "100%",
   },
   cropIdentifierText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: CUCUMBER_COLORS.muted,
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: CUCUMBER_COLORS.textSecondary,
+    flexShrink: 1,
   },
   imageContainer: {
     width: "100%",
     height: 250,
-    borderRadius: CUCUMBER_RADIUS.xl,
+    borderRadius: CUCUMBER_RADIUS.xxl,
     overflow: "hidden",
     backgroundColor: CUCUMBER_COLORS.card,
-    borderWidth: 1.5,
-    borderColor: CUCUMBER_COLORS.borderStrong,
+    borderWidth: 1,
     marginBottom: CUCUMBER_SPACING.lg,
   },
   image: {
     width: "100%",
     height: "100%",
+  },
+  imageShade: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 64,
+    backgroundColor: "#03130C8C",
+  },
+  imageChipRow: {
+    position: "absolute",
+    left: 14,
+    bottom: 14,
+    right: 14,
+    flexDirection: "row",
+  },
+  imageChip: {
+    paddingVertical: 6,
+    paddingHorizontal: 11,
   },
   imagePlaceholder: {
     flex: 1,
@@ -349,199 +383,147 @@ const styles = StyleSheet.create({
   imagePlaceholderText: {
     color: CUCUMBER_COLORS.textSecondary,
     fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   resultCard: {
-    backgroundColor: CUCUMBER_COLORS.card,
-    borderRadius: CUCUMBER_RADIUS.xl,
+    borderRadius: CUCUMBER_RADIUS.xxl,
     padding: CUCUMBER_SPACING.xl,
     borderWidth: 1,
-    borderColor: CUCUMBER_COLORS.border,
     marginBottom: CUCUMBER_SPACING.lg,
+    overflow: "hidden",
+  },
+  resultAccent: {
+    position: "absolute",
+    top: 0,
+    left: 28,
+    width: 48,
+    height: 3,
+    borderBottomLeftRadius: 3,
+    borderBottomRightRadius: 3,
   },
   resultHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: CUCUMBER_SPACING.lg,
+    marginBottom: CUCUMBER_SPACING.xl,
+    gap: 12,
   },
   label: {
-    fontSize: 11,
-    fontWeight: "800",
+    fontSize: 10.5,
+    fontWeight: "900",
     color: CUCUMBER_COLORS.muted,
-    letterSpacing: 0.5,
-    marginBottom: 4,
+    letterSpacing: 1.2,
+    marginBottom: 6,
   },
   disease: {
-    fontSize: 22,
+    fontSize: 25,
     fontWeight: "900",
     color: CUCUMBER_COLORS.text,
-    lineHeight: 28,
+    lineHeight: 30,
+    letterSpacing: -0.5,
   },
   scientificName: {
     fontSize: 13,
     fontStyle: "italic",
-    color: CUCUMBER_COLORS.textSecondary,
-    marginTop: 2,
+    color: CUCUMBER_COLORS.primaryLight,
+    marginTop: 4,
+    opacity: 0.85,
   },
   statusIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 50,
+    height: 50,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
   },
   iconHealthy: {
     backgroundColor: CUCUMBER_COLORS.primary,
-  },
-  iconDisease: {
-    backgroundColor: `${CUCUMBER_COLORS.warning}22`,
+    borderColor: CUCUMBER_COLORS.primaryLight,
   },
   confidenceRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
+    alignItems: "flex-end",
+    marginBottom: 10,
   },
   confidenceLabel: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: CUCUMBER_COLORS.textSecondary,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   confidenceValue: {
+    fontSize: 26,
+    fontWeight: "900",
+    color: CUCUMBER_COLORS.lime,
+    letterSpacing: -0.6,
+    fontVariant: ["tabular-nums"],
+  },
+  confidencePct: {
     fontSize: 15,
-    fontWeight: "800",
-    color: CUCUMBER_COLORS.primary,
+    color: CUCUMBER_COLORS.lime,
   },
   progressBackground: {
-    height: 8,
-    borderRadius: 4,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: CUCUMBER_COLORS.track,
     overflow: "hidden",
     marginBottom: CUCUMBER_SPACING.lg,
   },
   progressFill: {
     height: "100%",
-    backgroundColor: CUCUMBER_COLORS.primary,
-    borderRadius: 4,
+    borderRadius: 5,
+    overflow: "hidden",
+    backgroundColor: CUCUMBER_COLORS.lime,
   },
   severityBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    backgroundColor: CUCUMBER_COLORS.cardAlt,
-    borderRadius: CUCUMBER_RADIUS.md,
+    borderRadius: CUCUMBER_RADIUS.lg,
     padding: CUCUMBER_SPACING.md,
     borderWidth: 1,
-    borderColor: CUCUMBER_COLORS.border,
   },
   severityLabel: {
     fontSize: 11,
-    color: CUCUMBER_COLORS.muted,
-    fontWeight: "600",
+    color: CUCUMBER_COLORS.textSecondary,
+    fontWeight: "700",
   },
   severityValue: {
-    fontSize: 14,
-    fontWeight: "800",
+    fontSize: 15,
+    fontWeight: "900",
     color: CUCUMBER_COLORS.warning,
+  },
+  severityScale: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 4,
+  },
+  severityTick: {
+    width: 6,
+    height: 10,
+    borderRadius: 3,
+    backgroundColor: "#FFFFFF1F",
   },
   sourceNotice: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: CUCUMBER_COLORS.cardAlt,
-    borderRadius: CUCUMBER_RADIUS.md,
+    borderRadius: CUCUMBER_RADIUS.lg,
     padding: CUCUMBER_SPACING.md,
     borderWidth: 1,
-    borderColor: CUCUMBER_COLORS.border,
     marginBottom: CUCUMBER_SPACING.lg,
   },
   sourceNoticeText: {
     flex: 1,
     fontSize: 12,
     color: CUCUMBER_COLORS.textSecondary,
-    lineHeight: 16,
+    lineHeight: 17,
   },
   detailSection: {
-    backgroundColor: CUCUMBER_COLORS.card,
-    borderRadius: CUCUMBER_RADIUS.lg,
-    padding: CUCUMBER_SPACING.lg,
-    borderWidth: 1,
-    borderColor: CUCUMBER_COLORS.border,
     marginBottom: CUCUMBER_SPACING.lg,
+  },
+  bullets: {
     gap: 10,
-  },
-  detailHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 4,
-  },
-  detailTitle: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: CUCUMBER_COLORS.text,
-  },
-  bulletRow: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-  },
-  bulletDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: CUCUMBER_COLORS.primary,
-    marginTop: 6,
-  },
-  bulletText: {
-    flex: 1,
-    fontSize: 13,
-    color: CUCUMBER_COLORS.textSecondary,
-    lineHeight: 18,
-  },
-  treatmentButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: CUCUMBER_COLORS.primary,
-    borderRadius: CUCUMBER_RADIUS.lg,
-    paddingVertical: 15,
-    paddingHorizontal: 18,
-    marginBottom: CUCUMBER_SPACING.md,
-  },
-  treatmentButtonText: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: CUCUMBER_COLORS.onPrimary,
-  },
-  saveButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    backgroundColor: CUCUMBER_COLORS.card,
-    borderRadius: CUCUMBER_RADIUS.lg,
-    paddingVertical: 14,
-    borderWidth: 1,
-    borderColor: CUCUMBER_COLORS.borderStrong,
-    marginBottom: CUCUMBER_SPACING.md,
-  },
-  saveButtonText: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: CUCUMBER_COLORS.primary,
-  },
-  scanAnotherButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingVertical: 14,
-  },
-  scanAnotherButtonText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: CUCUMBER_COLORS.muted,
   },
 });

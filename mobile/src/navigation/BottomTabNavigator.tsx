@@ -17,6 +17,7 @@ import {
   CucumberHistoryScreen,
   CucumberInsightsScreen,
   CucumberProfileScreen,
+  CucumberTabBar,
 } from "../cucumber";
 
 // Crop Context & Selector
@@ -31,6 +32,8 @@ export default function BottomTabNavigator() {
 
   return (
     <Tab.Navigator
+      // Cucumber-only tab bar; Tomato keeps the default bar (undefined).
+      tabBar={isTomato ? undefined : (props) => <CucumberTabBar {...props} />}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: "#19C784",

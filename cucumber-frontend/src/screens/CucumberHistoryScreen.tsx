@@ -6,19 +6,27 @@ import {
   Text,
   StyleSheet,
   FlatList,
-  TouchableOpacity,
+  Pressable,
   RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { CUCUMBER_COLORS, CUCUMBER_RADIUS, CUCUMBER_SPACING } from "../theme/colors";
+import {
+  CUCUMBER_COLORS,
+  CUCUMBER_RADIUS,
+  CUCUMBER_SPACING,
+  CUCUMBER_TONES,
+  CucumberTone,
+} from "../theme/colors";
 import {
   clearCucumberHistory,
   deleteCucumberPrediction,
   getCucumberPredictions,
 } from "../services/cucumberHistoryService";
 import type { SavedCucumberPrediction } from "../types/cucumber";
+import { BotanicalBackdrop } from "../components/CucumberLeafArt";
+import { CropBadge, EmptyState, IconTile, PrimaryButton, ScalePressable, StatusChip } from "../components/CucumberUI";
 
 export default function CucumberHistoryScreen() {
   const navigation = useNavigation<any>();
@@ -113,50 +121,61 @@ export default function CucumberHistoryScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+      <BotanicalBackdrop height={220} />
       <View style={styles.container}>
         {/* HEADER */}
         <View style={styles.header}>
-          <View>
-            <View style={styles.badgeRow}>
-              <Ionicons name="leaf" size={13} color={CUCUMBER_COLORS.primary} />
-              <Text style={styles.badgeText}>Cucumber Scans</Text>
-            </View>
+          <View style={{ flex: 1 }}>
+            <CropBadge label="Cucumber Scans" style={{ marginBottom: 10 }} />
             <Text style={styles.title}>Scan History</Text>
             <Text style={styles.subtitle}>Log of all analyzed cucumber plants</Text>
           </View>
 
           {history.length > 0 ? (
-            <TouchableOpacity
+            <ScalePressable
               onPress={handleClearAll}
               style={styles.clearBtn}
+              scaleTo={0.9}
               hitSlop={10}
+              accessibilityLabel="Clear cucumber history"
             >
               <Ionicons name="trash-outline" size={18} color={CUCUMBER_COLORS.danger} />
-            </TouchableOpacity>
+            </ScalePressable>
           ) : null}
         </View>
 
+        {!isLoading && history.length > 0 ? (
+          <View style={styles.summaryRow}>
+            <View style={styles.summaryChip}>
+              <Ionicons name="documents-outline" size={13} color={CUCUMBER_COLORS.primary} />
+              <Text style={styles.summaryText}>
+                {history.length} {history.length === 1 ? "record" : "records"}
+              </Text>
+            </View>
+            <Text style={styles.summaryHint}>Pull down to refresh</Text>
+          </View>
+        ) : null}
+
         {isLoading ? (
           <View style={styles.centered}>
-            <ActivityIndicator size="large" color={CUCUMBER_COLORS.primary} />
+            <View style={styles.loaderHalo}>
+              <ActivityIndicator size="large" color={CUCUMBER_COLORS.primary} />
+            </View>
+            <Text style={styles.loadingText}>Loading cucumber history…</Text>
           </View>
         ) : history.length === 0 ? (
           <View style={styles.emptyContainer}>
-            <View style={styles.emptyIconCircle}>
-              <Ionicons name="leaf-outline" size={42} color={CUCUMBER_COLORS.primary} />
-            </View>
-            <Text style={styles.emptyTitle}>No Cucumber Scans Yet</Text>
-            <Text style={styles.emptySubtitle}>
-              Scan a cucumber leaf with your camera or upload from gallery to start tracking diseases.
-            </Text>
-            <TouchableOpacity
-              style={styles.scanNowBtn}
-              onPress={() => navigation.navigate("Scan")}
-              activeOpacity={0.85}
+            <EmptyState
+              title="No Cucumber Scans Yet"
+              subtitle="Scan a cucumber leaf with your camera or upload from gallery to start tracking diseases."
             >
-              <Ionicons name="scan" size={18} color={CUCUMBER_COLORS.onPrimary} />
-              <Text style={styles.scanNowBtnText}>Scan Cucumber Leaf</Text>
-            </TouchableOpacity>
+              <PrimaryButton
+                label="Scan Cucumber Leaf"
+                icon="scan"
+                onPress={() => navigation.navigate("Scan")}
+                style={styles.emptyButton}
+              />
+            </EmptyState>
           </View>
         ) : (
           <FlatList
@@ -169,78 +188,35 @@ export default function CucumberHistoryScreen() {
                 refreshing={isRefreshing}
                 onRefresh={handleRefresh}
                 tintColor={CUCUMBER_COLORS.primary}
+                colors={[CUCUMBER_COLORS.primary]}
+                progressBackgroundColor={CUCUMBER_COLORS.card}
               />
             }
             renderItem={({ item }: { item: SavedCucumberPrediction }) => {
-              const isHealthy =
-                item.isHealthy || item.disease.toLowerCase().includes("healthy");
+              const isHealthy = item.isHealthy || item.disease.toLowerCase().includes("healthy");
               const isSevere = item.severity === "Severe";
+              const tone: CucumberTone = isHealthy ? "mint" : isSevere ? "danger" : "amber";
+              const t = CUCUMBER_TONES[tone];
 
               return (
                 <View style={styles.historyCard}>
-                  <TouchableOpacity
-                    style={styles.cardMain}
+                  <View style={[styles.cardStripe, { backgroundColor: t.fg }]} />
+                  <Pressable
+                    style={({ pressed }) => [styles.cardMain, pressed && { opacity: 0.75 }]}
                     onPress={() => handleViewDetails(item)}
-                    activeOpacity={0.7}
+                    accessibilityRole="button"
+                    accessibilityLabel={`View ${item.disease} scan details`}
                   >
-                    <View
-                      style={[
-                        styles.iconContainer,
-                        isHealthy
-                          ? styles.iconHealthy
-                          : isSevere
-                          ? styles.iconSevere
-                          : styles.iconWarning,
-                      ]}
-                    >
-                      <Ionicons
-                        name={isHealthy ? "checkmark-circle" : "alert-circle"}
-                        size={22}
-                        color={
-                          isHealthy
-                            ? CUCUMBER_COLORS.primary
-                            : isSevere
-                            ? CUCUMBER_COLORS.danger
-                            : CUCUMBER_COLORS.warning
-                        }
-                      />
-                    </View>
+                    <IconTile icon={isHealthy ? "checkmark-circle" : "alert-circle"} tone={tone} size={44} iconSize={22} />
 
                     <View style={styles.cardDetails}>
-                      <View style={styles.cardTitleRow}>
-                        <Text style={styles.diseaseName} numberOfLines={1}>
-                          {item.disease}
-                        </Text>
-                        <View
-                          style={[
-                            styles.severityBadge,
-                            isHealthy
-                              ? styles.badgeHealthy
-                              : isSevere
-                              ? styles.badgeSevere
-                              : styles.badgeWarning,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.severityText,
-                              isHealthy
-                                ? { color: CUCUMBER_COLORS.primary }
-                                : isSevere
-                                ? { color: CUCUMBER_COLORS.danger }
-                                : { color: CUCUMBER_COLORS.warning },
-                            ]}
-                          >
-                            {item.severity}
-                          </Text>
-                        </View>
-                      </View>
+                      <Text style={styles.diseaseName} numberOfLines={1}>
+                        {item.disease}
+                      </Text>
 
                       <View style={styles.cardMetaRow}>
-                        <Text style={styles.metaConfidence}>
-                          AI Confidence: {item.confidence}%
-                        </Text>
-                        <Text style={styles.metaDot}>•</Text>
+                        <StatusChip label={item.severity} tone={tone} style={styles.severityChip} />
+                        <Ionicons name="calendar-outline" size={11} color={CUCUMBER_COLORS.muted} />
                         <Text style={styles.metaDate}>
                           {new Date(item.createdAt).toLocaleDateString("en-US", {
                             month: "short",
@@ -248,26 +224,36 @@ export default function CucumberHistoryScreen() {
                           })}
                         </Text>
                       </View>
+
+                      <View style={styles.confRow}>
+                        <Text style={styles.metaConfidence}>AI Confidence: {item.confidence}%</Text>
+                      </View>
+
+                      <View style={styles.confTrack}>
+                        <View
+                          style={[
+                            styles.confFill,
+                            {
+                              width: `${Math.max(0, Math.min(100, item.confidence))}%`,
+                              backgroundColor: t.fg,
+                            },
+                          ]}
+                        />
+                      </View>
                     </View>
 
-                    <Ionicons
-                      name="chevron-forward"
-                      size={18}
-                      color={CUCUMBER_COLORS.muted}
-                    />
-                  </TouchableOpacity>
+                    <Ionicons name="chevron-forward" size={18} color={CUCUMBER_COLORS.muted} />
+                  </Pressable>
 
-                  <TouchableOpacity
-                    style={styles.deleteBtn}
+                  <Pressable
+                    style={({ pressed }) => [styles.deleteBtn, pressed && { backgroundColor: CUCUMBER_COLORS.dangerBg }]}
                     onPress={() => handleDelete(item.id, item.disease)}
                     hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${item.disease} scan`}
                   >
-                    <Ionicons
-                      name="trash-outline"
-                      size={16}
-                      color={CUCUMBER_COLORS.muted}
-                    />
-                  </TouchableOpacity>
+                    <Ionicons name="trash-outline" size={16} color={CUCUMBER_COLORS.muted} />
+                  </Pressable>
                 </View>
               );
             }}
@@ -286,183 +272,174 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: CUCUMBER_SPACING.xl,
-    paddingTop: CUCUMBER_SPACING.sm,
+    paddingTop: CUCUMBER_SPACING.md,
   },
   header: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
     marginBottom: CUCUMBER_SPACING.lg,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginBottom: 4,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: CUCUMBER_COLORS.primary,
+    gap: 12,
   },
   title: {
-    fontSize: 26,
+    fontSize: 27,
     fontWeight: "900",
     color: CUCUMBER_COLORS.text,
+    letterSpacing: -0.6,
+    marginBottom: 3,
   },
   subtitle: {
     fontSize: 13,
     color: CUCUMBER_COLORS.textSecondary,
-    marginTop: 2,
   },
   clearBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: CUCUMBER_RADIUS.md,
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: CUCUMBER_COLORS.dangerBg,
+    borderWidth: 1,
+    borderColor: CUCUMBER_TONES.danger.border,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+  },
+  summaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: CUCUMBER_SPACING.md,
+  },
+  summaryChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: CUCUMBER_RADIUS.full,
     backgroundColor: CUCUMBER_COLORS.card,
     borderWidth: 1,
     borderColor: CUCUMBER_COLORS.border,
-    alignItems: "center",
-    justifyContent: "center",
+  },
+  summaryText: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: CUCUMBER_COLORS.text,
+  },
+  summaryHint: {
+    fontSize: 11,
+    color: CUCUMBER_COLORS.faint,
+    fontWeight: "600",
   },
   centered: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    gap: 14,
+    paddingBottom: 60,
+  },
+  loaderHalo: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    backgroundColor: "#3FE3A214",
+    borderWidth: 1,
+    borderColor: CUCUMBER_COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loadingText: {
+    fontSize: 13,
+    color: CUCUMBER_COLORS.textSecondary,
+    fontWeight: "600",
   },
   emptyContainer: {
     flex: 1,
-    alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 24,
+    paddingBottom: 60,
   },
-  emptyIconCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: `${CUCUMBER_COLORS.primary}18`,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 16,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-    color: CUCUMBER_COLORS.text,
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: CUCUMBER_COLORS.textSecondary,
-    textAlign: "center",
-    lineHeight: 18,
-    marginBottom: 20,
-  },
-  scanNowBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    backgroundColor: CUCUMBER_COLORS.primary,
-    paddingHorizontal: 20,
-    paddingVertical: 13,
-    borderRadius: CUCUMBER_RADIUS.lg,
-  },
-  scanNowBtnText: {
-    fontSize: 14,
-    fontWeight: "800",
-    color: CUCUMBER_COLORS.onPrimary,
+  emptyButton: {
+    alignSelf: "stretch",
+    marginTop: 12,
   },
   listContent: {
-    paddingBottom: 110,
-    gap: CUCUMBER_SPACING.sm,
+    paddingBottom: 48,
+    gap: 10,
   },
   historyCard: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: CUCUMBER_COLORS.card,
-    borderRadius: CUCUMBER_RADIUS.lg,
+    borderRadius: CUCUMBER_RADIUS.xl,
     borderWidth: 1,
     borderColor: CUCUMBER_COLORS.border,
-    paddingHorizontal: CUCUMBER_SPACING.md,
-    paddingVertical: CUCUMBER_SPACING.md,
+    overflow: "hidden",
+  },
+  cardStripe: {
+    position: "absolute",
+    left: 0,
+    top: 14,
+    bottom: 14,
+    width: 3,
+    borderTopRightRadius: 3,
+    borderBottomRightRadius: 3,
   },
   cardMain: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    paddingVertical: CUCUMBER_SPACING.md + 2,
+    paddingLeft: CUCUMBER_SPACING.lg,
+    paddingRight: CUCUMBER_SPACING.sm,
     gap: CUCUMBER_SPACING.md,
-  },
-  iconContainer: {
-    width: 42,
-    height: 42,
-    borderRadius: CUCUMBER_RADIUS.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  iconHealthy: {
-    backgroundColor: `${CUCUMBER_COLORS.primary}1A`,
-  },
-  iconSevere: {
-    backgroundColor: `${CUCUMBER_COLORS.danger}1A`,
-  },
-  iconWarning: {
-    backgroundColor: `${CUCUMBER_COLORS.warning}1A`,
   },
   cardDetails: {
     flex: 1,
   },
-  cardTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 4,
-    paddingRight: 6,
-  },
   diseaseName: {
     fontSize: 15,
-    fontWeight: "700",
-    color: CUCUMBER_COLORS.text,
-    flex: 1,
-  },
-  severityBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: CUCUMBER_RADIUS.full,
-    marginLeft: 6,
-  },
-  badgeHealthy: {
-    backgroundColor: `${CUCUMBER_COLORS.primary}20`,
-  },
-  badgeSevere: {
-    backgroundColor: `${CUCUMBER_COLORS.danger}20`,
-  },
-  badgeWarning: {
-    backgroundColor: `${CUCUMBER_COLORS.warning}20`,
-  },
-  severityText: {
-    fontSize: 10,
     fontWeight: "800",
+    color: CUCUMBER_COLORS.text,
+    marginBottom: 6,
   },
   cardMetaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 4,
+  },
+  severityChip: {
+    marginRight: 6,
+    paddingVertical: 2,
+  },
+  confRow: {
+    marginTop: 8,
   },
   metaConfidence: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: CUCUMBER_COLORS.textSecondary,
-    fontWeight: "500",
-  },
-  metaDot: {
-    fontSize: 10,
-    color: CUCUMBER_COLORS.muted,
+    fontWeight: "600",
   },
   metaDate: {
-    fontSize: 12,
+    fontSize: 11.5,
     color: CUCUMBER_COLORS.muted,
+    fontWeight: "600",
+  },
+  confTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: CUCUMBER_COLORS.track,
+    marginTop: 5,
+    overflow: "hidden",
+  },
+  confFill: {
+    height: "100%",
+    borderRadius: 2,
   },
   deleteBtn: {
-    padding: 8,
-    marginLeft: 4,
+    alignSelf: "stretch",
+    width: 46,
+    alignItems: "center",
+    justifyContent: "center",
+    borderLeftWidth: 1,
+    borderLeftColor: CUCUMBER_COLORS.borderSoft,
   },
 });

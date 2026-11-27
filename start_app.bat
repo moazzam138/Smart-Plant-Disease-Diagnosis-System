@@ -15,7 +15,7 @@ echo  The app will call the backend at: %EXPO_PUBLIC_API_URL%
 echo  Check it on the PHONE's Chrome:   %EXPO_PUBLIC_API_URL%/health
 echo ============================================================
 echo.
-npx expo start --tunnel -c
+npx expo start --lan -c
 
 echo.
 echo *** Expo has STOPPED. Press any key to close. ***
