@@ -24,7 +24,7 @@ from app.services.model_service import cucumber_model_service, model_service
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 # Upload endpoints where a missing 'image' field becomes a plain 400.
-PREDICT_PATHS = {"/predict", "/api/predictions/analyze", cucumber.PREDICT_PATH}
+PREDICT_PATHS = {"/predict", "/api/predictions/analyze", cucumber.PREDICT_PATH, cucumber.SEVERITY_PATH}
 
 
 def _seed_diseases() -> None:

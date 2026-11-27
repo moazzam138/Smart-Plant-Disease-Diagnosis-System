@@ -30,6 +30,7 @@ CUCUMBER_LABELS = json.loads((FIXTURES / "cucumber_class_names.json").read_text(
 SAVED_PREDICTION_KEYS = {
     "id", "disease", "scientificName", "label", "confidence", "severity", "model", "source",
     "isHealthy", "symptoms", "causes", "treatment", "prevention", "notes", "imageUri", "createdAt",
+    "severityStatus", "affectedAreaPercent",
 }
 DISEASE_INFO_KEYS = {
     "key", "displayName", "scientificName", "type", "severityDefault", "description",

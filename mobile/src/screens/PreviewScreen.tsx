@@ -40,6 +40,9 @@ export default function PreviewScreen({ navigation, route }: Props) {
           scientificName: prediction.scientificName,
           confidence: prediction.confidence,
           severity: prediction.severity,
+          severityStatus: prediction.severityStatus,
+          affectedAreaPercent: prediction.affectedAreaPercent,
+          severityNote: prediction.severityNote,
           model: prediction.model,
           source: prediction.source,
         });
@@ -52,6 +55,9 @@ export default function PreviewScreen({ navigation, route }: Props) {
         disease: prediction.disease,
         confidence: prediction.confidence,
         severity: prediction.severity,
+        severityStatus: prediction.severityStatus,
+        affectedAreaPercent: prediction.affectedAreaPercent,
+        severityNote: prediction.severityNote,
         model: prediction.model,
         source: prediction.source,
       });

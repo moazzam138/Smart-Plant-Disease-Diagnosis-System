@@ -1,5 +1,5 @@
 import type { NavigatorScreenParams } from "@react-navigation/native";
-import type { DiseaseSeverity, PredictionSource } from "../types/prediction";
+import type { DiseaseSeverity, PredictionSource, SeverityStatus } from "../types/prediction";
 
 export type CropType = "tomato" | "cucumber";
 
@@ -29,6 +29,10 @@ export type RootStackParamList = {
     scientificName?: string;
     confidence?: number;
     severity?: DiseaseSeverity;
+    /** Tomato image-based severity details (absent on older records / cucumber). */
+    severityStatus?: SeverityStatus;
+    affectedAreaPercent?: number | null;
+    severityNote?: string;
     model?: string;
     source?: PredictionSource;
     crop?: CropType;
@@ -61,6 +65,9 @@ export type RootStackParamList = {
     scientificName?: string;
     confidence?: number;
     severity?: DiseaseSeverity;
+    severityStatus?: SeverityStatus;
+    affectedAreaPercent?: number | null;
+    severityNote?: string;
     model?: string;
     source?: PredictionSource;
   };

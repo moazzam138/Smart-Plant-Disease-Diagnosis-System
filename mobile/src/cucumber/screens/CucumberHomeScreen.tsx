@@ -106,6 +106,9 @@ export default function CucumberHomeScreen({ onScanPress }: CucumberHomeScreenPr
       disease: scan.disease,
       confidence: scan.confidence,
       severity: scan.severity,
+      severityStatus: scan.severityStatus,
+      affectedAreaPercent: scan.affectedAreaPercent,
+      severityNote: scan.severityNote,
       model: scan.model,
       source: scan.source,
     });

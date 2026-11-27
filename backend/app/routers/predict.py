@@ -12,6 +12,8 @@ from app.data.diseases import canonical_key
 from app.schemas import PredictionResponse
 from app.services.inference import ERROR_RESPONSES, classify_upload
 from app.services.model_service import model_service
+from app.services.preprocessing import decode_image
+from app.services.tomato_severity import assess_tomato_severity
 
 log = logging.getLogger("smart_tomato.predict")
 router = APIRouter(tags=["prediction"])
@@ -32,6 +34,9 @@ def _save(result: dict, image_name: Optional[str], user: Optional[dict]) -> Opti
             "is_healthy": result["is_healthy"],
             "top_predictions": result["top_predictions"],
             "is_mock": result["is_mock"],
+            "severity": result["severity"],
+            "severity_status": result["severity_status"],
+            "affected_area_percent": result["affected_area_percent"],
             "image_name": image_name,
             "image_width": result["image_width"],
             "image_height": result["image_height"],
@@ -44,8 +49,28 @@ def _save(result: dict, image_name: Optional[str], user: Optional[dict]) -> Opti
         return None
 
 
+def _severity(data: bytes, result: dict) -> dict:
+    """Image-based severity estimate. Never raises; failures become 'unavailable'."""
+    try:
+        img = decode_image(data)
+    except Exception:
+        log.warning("Severity: could not re-decode image", exc_info=True)
+        return {
+            "severity": None,
+            "severity_status": "unavailable",
+            "affected_area_percent": None,
+            "severity_note": "Leaf image analysis failed, so severity could not be assessed.",
+        }
+    return assess_tomato_severity(img, result["disease"], result["confidence"])
+
+
 async def _predict(image: UploadFile, user: Optional[dict]) -> dict:
     result = await classify_upload(model_service, image)
+
+    # classify_upload already validated the file; read it again for the severity estimate.
+    await image.seek(0)
+    data = await image.read()
+    result.update(await run_in_threadpool(_severity, data, result))
 
     result.update(
         model=model_service.model_name,

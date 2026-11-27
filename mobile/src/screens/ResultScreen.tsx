@@ -14,8 +14,67 @@ import { Ionicons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { savePrediction } from "../services/historyService";
+import type { DiseaseSeverity, SeverityStatus } from "../types/prediction";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Result">;
+
+type SeverityView = {
+  label: string;
+  detail: string | null;
+  note: string | null;
+  icon: keyof typeof Ionicons.glyphMap;
+  fg: string;
+  bg: string;
+};
+
+const SEVERITY_STYLE: Record<"Mild" | "Moderate" | "Severe", Omit<SeverityView, "label" | "detail" | "note">> = {
+  Mild: { icon: "alert-circle-outline", fg: "#19D98A", bg: "#10372C" },
+  Moderate: { icon: "warning-outline", fg: "#F3B94D", bg: "#332814" },
+  Severe: { icon: "warning", fg: "#F26B6B", bg: "#341E21" },
+};
+
+/**
+ * Builds what the severity card shows from the API-derived params.
+ * Only a severity the backend actually assessed is shown as Mild/Moderate/Severe;
+ * otherwise the card explains why there is no severity (never a made-up value).
+ */
+function describeSeverity(
+  severity: DiseaseSeverity,
+  status: SeverityStatus | undefined,
+  percent: number | null | undefined,
+  note: string | undefined,
+): SeverityView {
+  const isLevel = severity === "Mild" || severity === "Moderate" || severity === "Severe";
+
+  if (status === "not_applicable") {
+    return {
+      label: "Not applicable",
+      detail: null,
+      note: note || "No disease detected, so there is no severity to grade.",
+      icon: "checkmark-circle-outline",
+      fg: "#19D98A",
+      bg: "#10372C",
+    };
+  }
+  // Older saved scans have no status; a real level from them is still shown.
+  if (isLevel && (status === "assessed" || status === undefined)) {
+    const hasPercent = typeof percent === "number" && Number.isFinite(percent);
+    return {
+      label: severity,
+      detail: hasPercent ? `About ${percent}% of the visible leaf area shows symptoms` : null,
+      note: note || null,
+      ...SEVERITY_STYLE[severity],
+    };
+  }
+  return {
+    label: "Could not be assessed",
+    detail: null,
+    note: note || "Severity was not assessed for this scan.",
+    icon: "help-circle-outline",
+    fg: "#9BAFA7",
+    bg: "#16211E",
+  };
+}
 
 export default function ResultScreen({ navigation, route }: Props) {
   const savingRef = useRef(false);
@@ -26,10 +85,15 @@ export default function ResultScreen({ navigation, route }: Props) {
     imageUri,
     disease = "Early Blight",
     confidence = 93,
-    severity = "Moderate",
+    severity = "Unknown",
+    severityStatus,
+    affectedAreaPercent,
+    severityNote,
     model = "Mock Model",
     source = "mock",
   } = route.params || {};
+
+  const severityView = describeSeverity(severity, severityStatus, affectedAreaPercent, severityNote);
 
   // ================================
   // SAVE RESULT TO HISTORY
@@ -49,6 +113,9 @@ export default function ResultScreen({ navigation, route }: Props) {
         disease,
         confidence,
         severity,
+        severityStatus,
+        affectedAreaPercent,
+        severityNote,
         model,
         source,
       });
@@ -76,7 +143,7 @@ export default function ResultScreen({ navigation, route }: Props) {
   const viewTreatment = () => {
     navigation.navigate("Treatment", {
       disease,
-      severity,
+      severity: severityView.label,
       confidence,
     });
   };
@@ -128,7 +195,7 @@ export default function ResultScreen({ navigation, route }: Props) {
           ================================= */}
           <View style={styles.resultCard}>
             <View style={styles.resultHeader}>
-              <View>
+              <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text style={styles.label}>DETECTED DISEASE</Text>
                 <Text style={styles.disease}>{disease}</Text>
               </View>
@@ -154,12 +221,22 @@ export default function ResultScreen({ navigation, route }: Props) {
             </View>
 
             {/* SEVERITY */}
-            <View style={styles.severityBox}>
-              <Ionicons name="warning-outline" size={20} color="#F3B94D" />
+            <View
+              style={[styles.severityBox, { backgroundColor: severityView.bg }]}
+              accessible
+              accessibilityLabel={`Severity: ${severityView.label}. ${severityView.detail ?? ""} ${severityView.note ?? ""}`}
+            >
+              <Ionicons name={severityView.icon} size={20} color={severityView.fg} />
 
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text style={styles.severityLabel}>Severity</Text>
-                <Text style={styles.severity}>{severity}</Text>
+                <Text style={[styles.severity, { color: severityView.fg }]}>{severityView.label}</Text>
+                {severityView.detail ? (
+                  <Text style={styles.severityDetail}>{severityView.detail}</Text>
+                ) : null}
+                {severityView.note ? (
+                  <Text style={styles.severityNote}>{severityView.note}</Text>
+                ) : null}
               </View>
             </View>
           </View>
@@ -396,6 +473,22 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     marginLeft: 10,
     marginTop: 2,
+  },
+
+  severityDetail: {
+    color: "#DDE7E3",
+    fontSize: 12,
+    fontWeight: "600",
+    marginLeft: 10,
+    marginTop: 4,
+  },
+
+  severityNote: {
+    color: "#9BAFA7",
+    fontSize: 11,
+    lineHeight: 15,
+    marginLeft: 10,
+    marginTop: 4,
   },
 
   // ================================

@@ -59,13 +59,39 @@ def _note(confidence: float, is_mock: bool) -> Optional[str]:
     return None
 
 
-def build_prediction(raw: dict, service: ModelService) -> dict:
-    """Model output (from ModelService.predict_bytes) -> CucumberPredictionResponse fields."""
+NOT_ASSESSED = {
+    "severity_status": "unavailable",
+    "affected_area_percent": None,
+    "severity_note": "Severity was not assessed for this scan.",
+}
+
+
+def severity_fields(assessment: Optional[dict]) -> dict:
+    """Image-based severity (services/cucumber_severity.py) -> response fields.
+    `severity` is only Mild/Moderate/Severe when it was measured from the photo;
+    otherwise it is "Unknown" and severity_note says why."""
+    if not assessment:
+        return {"severity": "Unknown", **NOT_ASSESSED}
+    assessed = assessment["severity_status"] == "assessed" and assessment["severity"]
+    return {
+        "severity": assessment["severity"] if assessed else "Unknown",
+        "severity_status": assessment["severity_status"],
+        "affected_area_percent": assessment["affected_area_percent"] if assessed else None,
+        "severity_note": assessment["severity_note"],
+    }
+
+
+def build_prediction(raw: dict, service: ModelService, assessment: Optional[dict] = None) -> dict:
+    """Model output (from ModelService.predict_bytes) -> CucumberPredictionResponse fields.
+
+    `assessment` is the image-based severity estimate. The disease's typical
+    (default) severity is no longer reported as if it were measured."""
     label = raw["disease"]
     key = disease_key(label)
     return {
         **raw,
         **reference(key),
+        **severity_fields(assessment),
         "disease": key,
         "label": label,
         "model": service.model_name,
@@ -95,6 +121,8 @@ def save_prediction(
             "scientific_name": result["scientific_name"],
             "confidence": result["confidence"],
             "severity": result["severity"],
+            "severity_status": result["severity_status"],
+            "affected_area_percent": result["affected_area_percent"],
             "model": result["model"],
             "is_healthy": result["is_healthy"],
             "is_mock": result["is_mock"],
@@ -122,6 +150,8 @@ def to_saved_record(doc: dict) -> dict:
         "label": doc["disease_key"],
         "confidence": round(doc["confidence"] * 100, 1),
         "severity": doc["severity"],
+        "severity_status": doc.get("severity_status"),
+        "affected_area_percent": doc.get("affected_area_percent"),
         "model": doc["model"],
         "source": "mock" if doc.get("is_mock") else "api",
         "is_healthy": doc["is_healthy"],
@@ -137,7 +167,7 @@ def to_saved_record(doc: dict) -> dict:
 
 EXPORT_COLUMNS = [
     "created_at", "disease", "disease_key", "confidence_pct", "severity",
-    "is_healthy", "model", "source", "notes",
+    "affected_area_pct", "is_healthy", "model", "source", "notes",
 ]
 
 
@@ -153,6 +183,7 @@ def export_csv(docs: Iterable[dict]) -> str:
             doc["disease_key"],
             round(doc["confidence"] * 100, 1),
             doc["severity"],
+            "" if doc.get("affected_area_percent") is None else doc["affected_area_percent"],
             "yes" if doc["is_healthy"] else "no",
             doc["model"],
             "mock" if doc.get("is_mock") else "api",

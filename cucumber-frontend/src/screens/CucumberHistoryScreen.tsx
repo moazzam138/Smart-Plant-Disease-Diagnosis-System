@@ -28,6 +28,15 @@ import type { SavedCucumberPrediction } from "../types/cucumber";
 import { BotanicalBackdrop } from "../components/CucumberLeafArt";
 import { CropBadge, EmptyState, IconTile, PrimaryButton, ScalePressable, StatusChip } from "../components/CucumberUI";
 
+/** "Moderate · 18%" when severity was measured; "Not assessed" when it was not. */
+function severityChipLabel(item: SavedCucumberPrediction): string {
+  if (item.severity === "Unknown") return "Not assessed";
+  const pct = item.affectedAreaPercent;
+  return typeof pct === "number" && Number.isFinite(pct)
+    ? `${item.severity} · ${Math.round(pct)}%`
+    : item.severity;
+}
+
 export default function CucumberHistoryScreen() {
   const navigation = useNavigation<any>();
   const [history, setHistory] = useState<SavedCucumberPrediction[]>([]);
@@ -108,6 +117,9 @@ export default function CucumberHistoryScreen() {
       scientificName: item.scientificName,
       confidence: item.confidence,
       severity: item.severity,
+      severityStatus: item.severityStatus,
+      affectedAreaPercent: item.affectedAreaPercent,
+      severityNote: item.severityNote,
       model: item.model,
       source: item.source,
       crop: "cucumber",
@@ -215,7 +227,7 @@ export default function CucumberHistoryScreen() {
                       </Text>
 
                       <View style={styles.cardMetaRow}>
-                        <StatusChip label={item.severity} tone={tone} style={styles.severityChip} />
+                        <StatusChip label={severityChipLabel(item)} tone={tone} style={styles.severityChip} />
                         <Ionicons name="calendar-outline" size={11} color={CUCUMBER_COLORS.muted} />
                         <Text style={styles.metaDate}>
                           {new Date(item.createdAt).toLocaleDateString("en-US", {

@@ -28,6 +28,16 @@ class Settings(BaseSettings):
     USE_MOCK_MODEL: bool = False
     TOP_K: int = 3
 
+    # ---------- Tomato severity estimate (image-based, see services/tomato_severity.py) ----------
+    # Affected-leaf-area thresholds in percent. Starting points, not validated standards:
+    #   < MILD_MAX -> Mild, MILD_MAX..MODERATE_MAX -> Moderate, > MODERATE_MAX -> Severe
+    SEVERITY_MILD_MAX_PERCENT: float = 10.0
+    SEVERITY_MODERATE_MAX_PERCENT: float = 30.0
+    # Below this top-1 confidence, severity is reported as unavailable.
+    SEVERITY_MIN_CONFIDENCE: float = 0.5
+    # Minimum share of the photo that must be leaf for a reliable estimate.
+    SEVERITY_MIN_LEAF_FRACTION: float = 0.08
+
     # ---------- Cucumber model (POST /predict/cucumber) ----------
     # Same rules as the tomato settings above, for the separate cucumber model.
     CUCUMBER_MODEL_PATH: str = "models/cucumber/cucumber_model.tflite"

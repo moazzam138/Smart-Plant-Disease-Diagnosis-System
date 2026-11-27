@@ -385,7 +385,7 @@ function HistoryCard({
               style={[styles.severityDot, { backgroundColor: toneColors.fg }]}
             />
             <Text style={[styles.severityText, { color: toneColors.fg }]}>
-              {item.severity} severity
+              {item.severity === "Unknown" ? "Severity n/a" : `${item.severity} severity`}
             </Text>
           </View>
         )}

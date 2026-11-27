@@ -13,6 +13,7 @@ import {
 } from "../theme/colors";
 import { saveCucumberPrediction } from "../services/cucumberHistoryService";
 import { getCucumberDiseaseByKey } from "../data/cucumberDiseases";
+import type { CucumberSeverityStatus, DiseaseSeverity } from "../types/cucumber";
 import { CucumberGradient } from "../components/CucumberGradient";
 import { BotanicalBackdrop, BotanicalLeaf, CucumberLeaf } from "../components/CucumberLeafArt";
 import {
@@ -27,6 +28,62 @@ import {
   StatusChip,
 } from "../components/CucumberUI";
 
+// Same defaults as the backend (SEVERITY_MILD_MAX_PERCENT / SEVERITY_MODERATE_MAX_PERCENT);
+// only used to draw the guide marks on the affected-area meter.
+const MILD_MAX_PERCENT = 10;
+const MODERATE_MAX_PERCENT = 30;
+
+type SeverityView = {
+  label: string;
+  tone: CucumberTone;
+  icon: keyof typeof Ionicons.glyphMap;
+  /** Measured affected leaf area, or null when it was not measured. */
+  percent: number | null;
+  /** Older saved scans: a level without a measured percentage. */
+  legacyLevel: boolean;
+  note: string | null;
+};
+
+/** What the severity card shows. Only measured values are shown as a level / percentage. */
+function describeSeverity(
+  severity: DiseaseSeverity,
+  status: CucumberSeverityStatus | undefined,
+  percent: number | null | undefined,
+  note: string | undefined,
+  isHealthy: boolean,
+): SeverityView {
+  const isLevel = severity === "Mild" || severity === "Moderate" || severity === "Severe";
+  if (status === "not_applicable" || (isHealthy && !isLevel)) {
+    return {
+      label: "Not applicable",
+      tone: "mint",
+      icon: "checkmark-circle-outline",
+      percent: null,
+      legacyLevel: false,
+      note: note || "No disease detected, so there is no severity to grade.",
+    };
+  }
+  if (isLevel && (status === "assessed" || status === undefined)) {
+    const measured = typeof percent === "number" && Number.isFinite(percent) ? percent : null;
+    return {
+      label: severity,
+      tone: severity === "Severe" ? "danger" : severity === "Moderate" ? "amber" : "lime",
+      icon: severity === "Severe" ? "alert-circle" : "warning-outline",
+      percent: measured,
+      legacyLevel: measured === null,
+      note: note || null,
+    };
+  }
+  return {
+    label: "Not assessed",
+    tone: "info",
+    icon: "help-circle-outline",
+    percent: null,
+    legacyLevel: false,
+    note: note || "Severity was not measured for this scan.",
+  };
+}
+
 export default function CucumberResultScreen() {
   const navigation = useNavigation<any>();
   const route = useRoute<any>();
@@ -36,7 +93,10 @@ export default function CucumberResultScreen() {
     disease = "Powdery Mildew",
     scientificName,
     confidence = 94,
-    severity = "Moderate",
+    severity = "Unknown",
+    severityStatus,
+    affectedAreaPercent,
+    severityNote,
     model = "AgriCare CucumberNet-v2 (Demo)",
     source = "mock",
     symptoms: routeSymptoms,
@@ -79,6 +139,9 @@ export default function CucumberResultScreen() {
         scientificName: resolvedScientific,
         confidence,
         severity,
+        severityStatus,
+        affectedAreaPercent,
+        severityNote,
         model,
         source,
         isHealthy,
@@ -127,6 +190,8 @@ export default function CucumberResultScreen() {
   const severityTone: CucumberTone = isHealthy ? "mint" : severity === "Severe" ? "danger" : "amber";
   const st = CUCUMBER_TONES[severityTone];
   const confidencePct = Math.max(0, Math.min(100, Number(confidence) || 0));
+  const sev = describeSeverity(severity, severityStatus, affectedAreaPercent, severityNote, isHealthy);
+  const sevT = CUCUMBER_TONES[sev.tone];
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
@@ -210,35 +275,64 @@ export default function CucumberResultScreen() {
           </View>
 
           {/* SEVERITY INDICATOR */}
-          <View style={[styles.severityBox, { backgroundColor: st.bg, borderColor: st.border }]}>
-            <Ionicons
-              name={severity === "Severe" ? "alert-circle" : "warning-outline"}
-              size={20}
-              color={severity === "Severe" ? CUCUMBER_COLORS.danger : CUCUMBER_COLORS.warning}
-            />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.severityLabel}>Severity Level</Text>
-              <Text
-                style={[
-                  styles.severityValue,
-                  severity === "Severe" && { color: CUCUMBER_COLORS.danger },
-                  isHealthy && { color: CUCUMBER_COLORS.primary },
-                ]}
-              >
-                {severity}
-              </Text>
+          <View
+            style={[styles.severityBox, { backgroundColor: sevT.bg, borderColor: sevT.border }]}
+            accessible
+            accessibilityLabel={
+              sev.percent !== null
+                ? `Severity ${sev.label}: ${sev.percent} percent of the leaf area affected`
+                : `Severity: ${sev.label}. ${sev.note ?? ""}`
+            }
+          >
+            <View style={styles.severityTop}>
+              <Ionicons name={sev.icon} size={20} color={sevT.fg} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.severityLabel}>Severity Level</Text>
+                <Text style={[styles.severityValue, { color: sevT.fg }]}>{sev.label}</Text>
+              </View>
+              {sev.percent !== null ? (
+                <View style={styles.percentBlock}>
+                  <Text style={[styles.percentValue, { color: sevT.fg }]}>
+                    {sev.percent}
+                    <Text style={styles.percentUnit}>%</Text>
+                  </Text>
+                  <Text style={styles.percentCaption}>leaf area affected</Text>
+                </View>
+              ) : sev.legacyLevel ? (
+                <View style={styles.severityScale}>
+                  {["Mild", "Moderate", "Severe"].map((lvl) => (
+                    <View
+                      key={lvl}
+                      style={[styles.severityTick, lvl === sev.label && { backgroundColor: sevT.fg, height: 16 }]}
+                    />
+                  ))}
+                </View>
+              ) : null}
             </View>
-            <View style={styles.severityScale}>
-              {["Mild", "Moderate", "Severe"].map((lvl) => (
-                <View
-                  key={lvl}
-                  style={[
-                    styles.severityTick,
-                    lvl === severity && { backgroundColor: st.fg, height: 16 },
-                  ]}
-                />
-              ))}
-            </View>
+
+            {sev.percent !== null ? (
+              <View>
+                <View style={styles.areaTrack}>
+                  <View
+                    style={[
+                      styles.areaFill,
+                      { width: `${Math.min(100, Math.max(0, sev.percent))}%`, backgroundColor: sevT.fg },
+                    ]}
+                  />
+                  <View style={[styles.areaMark, { left: `${MILD_MAX_PERCENT}%` }]} />
+                  <View style={[styles.areaMark, { left: `${MODERATE_MAX_PERCENT}%` }]} />
+                </View>
+                <View style={styles.areaLegend}>
+                  <Text style={styles.areaLegendText}>{`Mild <${MILD_MAX_PERCENT}%`}</Text>
+                  <Text style={styles.areaLegendText}>
+                    {`Moderate ${MILD_MAX_PERCENT}-${MODERATE_MAX_PERCENT}%`}
+                  </Text>
+                  <Text style={styles.areaLegendText}>{`Severe >${MODERATE_MAX_PERCENT}%`}</Text>
+                </View>
+              </View>
+            ) : null}
+
+            {sev.note ? <Text style={styles.severityNote}>{sev.note}</Text> : null}
           </View>
         </View>
 
@@ -477,12 +571,66 @@ const styles = StyleSheet.create({
     backgroundColor: CUCUMBER_COLORS.lime,
   },
   severityBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
+    gap: 10,
     borderRadius: CUCUMBER_RADIUS.lg,
     padding: CUCUMBER_SPACING.md,
     borderWidth: 1,
+  },
+  severityTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  percentBlock: {
+    alignItems: "flex-end",
+  },
+  percentValue: {
+    fontSize: 26,
+    fontWeight: "900",
+    letterSpacing: -0.5,
+    lineHeight: 30,
+  },
+  percentUnit: {
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  percentCaption: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: CUCUMBER_COLORS.textSecondary,
+  },
+  areaTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#FFFFFF14",
+    overflow: "hidden",
+  },
+  areaFill: {
+    height: "100%",
+    borderRadius: 4,
+  },
+  areaMark: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    width: 2,
+    marginLeft: -1,
+    backgroundColor: "#03130CCC",
+  },
+  areaLegend: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 6,
+  },
+  areaLegendText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: CUCUMBER_COLORS.muted,
+  },
+  severityNote: {
+    fontSize: 11,
+    lineHeight: 15,
+    color: CUCUMBER_COLORS.textSecondary,
   },
   severityLabel: {
     fontSize: 11,

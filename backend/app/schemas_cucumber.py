@@ -14,6 +14,7 @@ from pydantic.alias_generators import to_camel
 from app.schemas import ClassScore
 
 Severity = Literal["Mild", "Moderate", "Severe", "Unknown"]
+SeverityStatus = Literal["assessed", "unavailable", "not_applicable"]
 PredictionSource = Literal["mock", "api"]
 RiskLevel = Literal["Low", "Moderate", "High"]
 
@@ -31,7 +32,18 @@ class CucumberPredictionResponse(BaseModel):
     display_name: str = Field(description="Readable name, e.g. Powdery Mildew")
     scientific_name: Optional[str] = None
     confidence: float = Field(ge=0, le=1, description="Top-1 probability, 0..1")
-    severity: Severity
+    severity: Severity = Field(
+        description="Image-based estimate; 'Unknown' unless severity_status is 'assessed'"
+    )
+    severity_status: SeverityStatus = Field(
+        default="unavailable",
+        description="assessed | unavailable (could not be measured reliably) | not_applicable (healthy)",
+    )
+    affected_area_percent: Optional[float] = Field(
+        default=None, ge=0, le=100,
+        description="Share of the visible leaf area showing symptoms, 0..100. Set only when assessed.",
+    )
+    severity_note: str = Field(default="", description="Method note or the reason severity is unavailable")
     model: str
     is_healthy: bool
     crop: Literal["cucumber"] = "cucumber"
@@ -50,6 +62,16 @@ class CucumberPredictionResponse(BaseModel):
     created_at: datetime
 
 
+class CucumberSeverityResponse(BaseModel):
+    """POST /cucumber/severity: photo-only affected-area estimate (no diagnosis)."""
+
+    severity: Severity = Field(description="'Unknown' unless severity_status is 'assessed'")
+    severity_status: SeverityStatus
+    affected_area_percent: Optional[float] = Field(default=None, ge=0, le=100)
+    severity_note: str
+    method: Literal["leaf_area"] = "leaf_area"
+
+
 # ---------- history ----------
 class SavedCucumberPrediction(CamelModel):
     """Same shape as SavedCucumberPrediction in the app. `confidence` is a
@@ -61,6 +83,9 @@ class SavedCucumberPrediction(CamelModel):
     label: str = Field(description="Disease key, e.g. powdery_mildew")
     confidence: float = Field(ge=0, le=100, description="Percentage, 0..100")
     severity: Severity
+    # Absent on scans saved before image-based severity existed.
+    severity_status: Optional[SeverityStatus] = None
+    affected_area_percent: Optional[float] = Field(default=None, ge=0, le=100)
     model: str
     source: PredictionSource
     is_healthy: bool

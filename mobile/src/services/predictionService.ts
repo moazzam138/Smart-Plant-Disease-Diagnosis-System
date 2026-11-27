@@ -9,6 +9,7 @@ import type {
   PredictionApiResponse,
   PredictionResult,
   SelectedImage,
+  SeverityStatus,
 } from "../types/prediction";
 
 const SUPPORTED_IMAGE_TYPES: Record<string, string> = {
@@ -77,6 +78,60 @@ function normalizeSeverity(value: unknown): DiseaseSeverity {
   return "Unknown";
 }
 
+type SeverityFields = Pick<
+  PredictionResult,
+  "severity" | "severityStatus" | "affectedAreaPercent" | "severityNote"
+>;
+
+function unavailable(note: string): SeverityFields {
+  return { severity: "Unknown", severityStatus: "unavailable", affectedAreaPercent: null, severityNote: note };
+}
+
+/**
+ * Maps the backend's severity fields. A severity is only shown when the server
+ * says it was assessed AND sends a valid level; anything missing, null or
+ * malformed becomes "unavailable" so the app never shows an invented severity.
+ */
+function normalizeSeverityFields(response: {
+  severity?: unknown;
+  severity_status?: unknown;
+  affected_area_percent?: unknown;
+  severity_note?: unknown;
+}): SeverityFields {
+  const note = typeof response.severity_note === "string" ? response.severity_note.trim() : "";
+  const status = typeof response.severity_status === "string"
+    ? (response.severity_status.trim().toLowerCase() as SeverityStatus)
+    : undefined;
+
+  if (status === "not_applicable") {
+    return {
+      severity: "Unknown",
+      severityStatus: "not_applicable",
+      affectedAreaPercent: null,
+      severityNote: note || "No disease detected, so there is no severity to grade.",
+    };
+  }
+  if (status === "unavailable") {
+    return unavailable(note || "Severity could not be assessed for this photo.");
+  }
+  if (status !== "assessed") {
+    return unavailable("The server did not return a severity assessment for this scan.");
+  }
+
+  const severity = normalizeSeverity(response.severity);
+  const percent = response.affected_area_percent;
+  if (severity === "Unknown") {
+    return unavailable("The server returned an invalid severity value, so it is not shown.");
+  }
+  const validPercent = typeof percent === "number" && Number.isFinite(percent) && percent >= 0 && percent <= 100;
+  return {
+    severity,
+    severityStatus: "assessed",
+    affectedAreaPercent: validPercent ? Math.round(percent * 10) / 10 : null,
+    severityNote: note,
+  };
+}
+
 function normalizeApiResponse(payload: PredictionApiResponse): PredictionResult {
   const response = payload.data ?? payload;
 
@@ -93,7 +148,7 @@ function normalizeApiResponse(payload: PredictionApiResponse): PredictionResult 
     disease: displayName,
     label,
     confidence: normalizeConfidence(response.confidence),
-    severity: normalizeSeverity(response.severity),
+    ...normalizeSeverityFields(response),
     model: typeof response.model === "string" && response.model.trim()
       ? response.model.trim()
       : "Model not specified",
@@ -105,7 +160,11 @@ function createMockPrediction(): PredictionResult {
   return {
     disease: "Early Blight",
     confidence: 93,
-    severity: "Moderate",
+    // Demo data only: no image was analysed, so no severity is claimed.
+    severity: "Unknown",
+    severityStatus: "unavailable",
+    affectedAreaPercent: null,
+    severityNote: "Demo result - severity was not assessed.",
     model: "Mock Model",
     source: "mock",
   };
