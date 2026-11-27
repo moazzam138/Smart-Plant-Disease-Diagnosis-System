@@ -10,6 +10,10 @@ models/*.tflite
 models/*.keras
 models/*.h5
 models/class_names.json
+models/cucumber/*.tflite
+models/cucumber/*.keras
+models/cucumber/*.h5
+models/cucumber/class_names.json
 
 # Evidence produced locally
 reports/*

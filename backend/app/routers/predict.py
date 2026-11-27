@@ -3,49 +3,18 @@ import logging
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.concurrency import run_in_threadpool
 
 from app import database
-from app.config import settings
 from app.core.security import get_optional_user
 from app.data.diseases import canonical_key
 from app.schemas import PredictionResponse
-from app.services.model_service import ModelNotReadyError, model_service
-from app.services.preprocessing import ALLOWED_CONTENT_TYPES, InvalidImageError
+from app.services.inference import ERROR_RESPONSES, classify_upload
+from app.services.model_service import model_service
 
 log = logging.getLogger("smart_tomato.predict")
 router = APIRouter(tags=["prediction"])
-
-ERROR_RESPONSES = {
-    400: {"description": "No image, empty file, or not a readable image"},
-    413: {"description": "Image larger than MAX_UPLOAD_MB"},
-    415: {"description": "Unsupported file type (use JPG, PNG or WebP)"},
-    503: {"description": "Model not loaded on the server"},
-}
-
-
-MISSING_IMAGE_MESSAGE = (
-    "No image uploaded. Send the photo as multipart/form-data in a field named 'image'."
-)
-PREDICT_PATHS = {"/predict", "/api/predictions/analyze"}
-
-
-async def _read_upload(image: UploadFile) -> bytes:
-    ctype = (image.content_type or "").lower().split(";")[0].strip()
-    if ctype and ctype not in ALLOWED_CONTENT_TYPES and ctype != "application/octet-stream":
-        raise HTTPException(
-            status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            f"Unsupported file type '{ctype}'. Please upload a JPG, PNG or WebP image.",
-        )
-    limit = int(settings.MAX_UPLOAD_MB * 1024 * 1024)
-    data = await image.read(limit + 1)
-    if len(data) > limit:
-        raise HTTPException(
-            413,
-            f"Image is too large. Maximum size is {settings.MAX_UPLOAD_MB:g} MB.",
-        )
-    return data
 
 
 def _save(result: dict, image_name: Optional[str], user: Optional[dict]) -> Optional[str]:
@@ -76,22 +45,10 @@ def _save(result: dict, image_name: Optional[str], user: Optional[dict]) -> Opti
 
 
 async def _predict(image: UploadFile, user: Optional[dict]) -> dict:
-    data = await _read_upload(image)
-    try:
-        result = await run_in_threadpool(model_service.predict_bytes, data)
-    except InvalidImageError as exc:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc))
-    except ModelNotReadyError as exc:
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            f"The prediction model is not loaded on the server. {exc}",
-        )
-    except Exception:
-        log.exception("Inference failed")
-        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Prediction failed on the server.")
+    result = await classify_upload(model_service, image)
 
     result.update(
-        model="mock" if model_service.is_mock else settings.MODEL_NAME,
+        model=model_service.model_name,
         is_healthy=canonical_key(result["disease"]) == "healthy",
         is_mock=model_service.is_mock,
         created_at=datetime.now(timezone.utc),

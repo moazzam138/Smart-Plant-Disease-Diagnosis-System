@@ -33,6 +33,13 @@ def connect(client_factory=None) -> None:
         db["users"].create_index("email", unique=True)
         db["predictions"].create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
         db["predictions"].create_index([("created_at", DESCENDING)])
+        db["cucumber_predictions"].create_index(
+            [("user_id", ASCENDING), ("device_id", ASCENDING), ("created_at", DESCENDING)]
+        )
+        db["profiles"].create_index([("user_id", ASCENDING), ("device_id", ASCENDING)])
+        db["farm_settings"].create_index(
+            [("user_id", ASCENDING), ("device_id", ASCENDING), ("crop", ASCENDING)]
+        )
         _client, _db, _error = client, db, None
         log.info("Connected to MongoDB database '%s'", settings.DB_NAME)
     except Exception as exc:  # network, auth, DNS...

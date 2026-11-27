@@ -13,6 +13,11 @@ os.environ.update(
     MODEL_NAME="test-model",
     PREPROCESSING="raw_0_255",
     USE_MOCK_MODEL="false",
+    # The tiny model has 10 outputs, so it can stand in for the cucumber model too.
+    CUCUMBER_MODEL_PATH=str(FIXTURES / "tiny_model.tflite"),
+    CUCUMBER_CLASS_NAMES_PATH=str(FIXTURES / "cucumber_class_names.json"),
+    CUCUMBER_MODEL_NAME="test-cucumber-model",
+    CUCUMBER_USE_MOCK_MODEL="false",
     MONGODB_URI="mongodb://in-memory-test",
     JWT_SECRET="test-secret-that-is-at-least-32-bytes-long",
 )
@@ -25,7 +30,7 @@ from PIL import Image  # noqa: E402
 from app import database  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.main import app  # noqa: E402
-from app.services.model_service import model_service  # noqa: E402
+from app.services.model_service import cucumber_model_service, model_service  # noqa: E402
 
 
 def make_image(fmt: str = "PNG", size=(256, 256), color=(60, 140, 60)) -> bytes:
@@ -64,3 +69,27 @@ def client_no_model(monkeypatch):
         yield c
     monkeypatch.undo()
     model_service.load()  # restore for other tests
+
+
+@pytest.fixture()
+def client_no_cucumber_model(monkeypatch):
+    """App whose cucumber model file is missing (tomato model still loaded)."""
+    monkeypatch.setattr(settings, "MONGODB_URI", "")
+    monkeypatch.setattr(settings, "CUCUMBER_MODEL_PATH", str(FIXTURES / "does_not_exist.tflite"))
+    with TestClient(app) as c:
+        yield c
+    monkeypatch.undo()
+    cucumber_model_service.load()  # restore for other tests
+
+
+@pytest.fixture()
+def client_cucumber_mock(monkeypatch):
+    """App serving the development mock for cucumber (no class-name file present)."""
+    monkeypatch.setattr(database, "MongoClient", mongomock.MongoClient)
+    monkeypatch.setattr(settings, "CUCUMBER_USE_MOCK_MODEL", True)
+    monkeypatch.setattr(settings, "CUCUMBER_CLASS_NAMES_PATH", str(FIXTURES / "missing.json"))
+    with TestClient(app) as c:
+        yield c
+    database.close()
+    monkeypatch.undo()
+    cucumber_model_service.load()
