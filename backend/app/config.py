@@ -28,6 +28,15 @@ class Settings(BaseSettings):
     USE_MOCK_MODEL: bool = False
     TOP_K: int = 3
 
+    # ---------- Cucumber model (POST /predict/cucumber) ----------
+    # Same rules as the tomato settings above, for the separate cucumber model.
+    CUCUMBER_MODEL_PATH: str = "models/cucumber/cucumber_model.tflite"
+    CUCUMBER_CLASS_NAMES_PATH: str = "models/cucumber/class_names.json"
+    CUCUMBER_MODEL_NAME: str = "cucumber-model"
+    CUCUMBER_PREPROCESSING: PreprocessingMode = "raw_0_255"
+    # Development only: random cucumber predictions until the real model is trained.
+    CUCUMBER_USE_MOCK_MODEL: bool = False
+
     # ---------- Uploads ----------
     MAX_UPLOAD_MB: float = 10.0
 

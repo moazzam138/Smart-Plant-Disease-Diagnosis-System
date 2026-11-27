@@ -89,4 +89,5 @@ class HealthResponse(BaseModel):
     service: str
     version: str
     model: dict
+    cucumber_model: dict
     database: dict

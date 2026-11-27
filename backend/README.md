@@ -119,6 +119,109 @@ To try login-protected routes in `/docs`, call `/auth/login`, copy `access_token
 
 ---
 
+## 3b. Cucumber API (for the app's cucumber module)
+
+Built to the contract of `mobile/src/cucumber/` (branch `mobile-cucumber-development`).
+Every hard-coded value in the cucumber screens now has a backend source:
+
+| App screen / hard-coded item | Endpoint |
+|---|---|
+| Scan → Preview → Result (random demo diagnosis) | `POST /predict/cucumber` |
+| History (seeded with fake scans) | `GET /cucumber/predictions` (starts empty), `DELETE …/{id}`, `DELETE /cucumber/predictions` |
+| Home cards 28 / 4 / 86% / 1, badges "+8 new", "Mildew Alert", "Optimal", "Attention" | `GET /cucumber/stats` → `newThisWeek`, `topDisease`, `healthStatus`, `activeAlerts` |
+| Insights weekly chart, disease breakdown, trend pills, AI recommendation | `GET /cucumber/insights?days=30&tz_offset_minutes=330` |
+| "6 Diseases Covered" | `GET /cucumber/model` → `diseasesCovered`, `classes` |
+| Cucumber Library | `GET /cucumber/diseases`, `GET /cucumber/diseases/{key}` |
+| Mildew Risk Forecast | `GET /cucumber/risk?temperature_c=&humidity_pct=&leaf_wet_hours=` |
+| Profile name "Moazzam", "M" avatar, location | `GET` / `PATCH /profile` |
+| Plot size, irrigation, humidity alerts | `GET` / `PATCH /cucumber/farm-settings` |
+| Export scan records | `GET /cucumber/predictions/export` (CSV) |
+| Log Out | no endpoint needed: tokens are stateless, the app deletes its token |
+
+### Who owns the data: `X-Device-Id`
+
+The app has no login screen, so cucumber data is scoped by the first of:
+1. `Authorization: Bearer <token>` → that user's data (from any device);
+2. `X-Device-Id: <random id>` → that device's data. The app generates one id on first launch
+   (8–64 chars: letters, digits, `-`, `_`), stores it, and sends it on **every** cucumber request;
+3. neither → shared anonymous data, read-only.
+
+Deleting, clearing, profile and farm settings need 1 or 2 (else `401`).
+
+### Model and mock mode
+
+The cucumber model is separate from the tomato model and optional: if missing, only
+`/predict/cucumber` returns 503 and `/health` → `cucumber_model.loaded` is `false`.
+Put the files in `models/cucumber/` (`cucumber_model.tflite` + `class_names.json`) or set
+`CUCUMBER_MODEL_PATH` / `CUCUMBER_CLASS_NAMES_PATH`.
+
+Until the dataset and model are ready, set `CUCUMBER_USE_MOCK_MODEL=true`. The mock:
+- returns every class the app knows (all 6, not 4), marked `source: "mock"`, `model: "mock"` and a `notes` warning;
+- is **repeatable**: the same photo always gives the same answer, so flows can be re-tested.
+
+To fill one test phone's history for the Home/Insights screens:
+
+```bat
+python scripts\seed_cucumber_demo.py --device-id <the phone's X-Device-Id>
+python scripts\seed_cucumber_demo.py --device-id <id> --clear
+```
+
+Seeded scans are marked `seeded: true` / `source: "mock"` and belong only to that device id.
+
+### `POST /predict/cucumber`
+
+`multipart/form-data`: field **`image`**, optional `crop=cucumber`. Response (snake_case, what `cucumberPredictionService` parses):
+
+```json
+{
+  "disease": "powdery_mildew",
+  "label": "Cucumber___Powdery_mildew",
+  "display_name": "Powdery Mildew",
+  "scientific_name": "Podosphaera xanthii",
+  "confidence": 0.942,
+  "severity": "Moderate",
+  "model": "cucumber-model",
+  "is_healthy": false,
+  "crop": "cucumber",
+  "source": "api",
+  "symptoms": ["..."], "causes": ["..."], "treatment": ["..."], "prevention": ["..."],
+  "notes": null,
+  "top_predictions": [{"label": "Cucumber___Powdery_mildew", "display_name": "Powdery Mildew", "confidence": 0.942}],
+  "inference_ms": 38.2, "status": "success", "is_mock": false,
+  "prediction_id": "6745...", "saved": true, "created_at": "2026-11-27T10:00:00Z"
+}
+```
+
+- `disease` is the **key** the app looks up in `cucumberDiseases.ts`; `label` is the raw model class.
+  Labels are mapped in `app/data/cucumber_diseases.py` (e.g. `Downy Mildew`, `Fresh Leaf` → `healthy`).
+  A class with no reference entry gets a generated key, `severity: "Unknown"` and empty lists.
+- `severity` is the disease's default severity (the model does not measure it).
+- `notes` warns about mock predictions or confidence below 50%.
+- Errors: same as `/predict` (400/413/415/503, body `{"detail": "..."}`), plus 400 for `crop` ≠ `cucumber`.
+  The app should show these instead of falling back to a demo result.
+
+All other cucumber endpoints answer in **camelCase**, matching the app's TypeScript types. As in the
+app, history `confidence` is a percentage (0–100) and `disease` is the display name; `imageUri` is
+always `null` (images are not stored).
+
+### Dashboard rules
+
+| Value | Rule |
+|---|---|
+| `newThisWeek` | scans in the last 7 days |
+| `activeAlerts` | **Severe** scans in the last 7 days |
+| `topDisease` | most frequent disease in the last 30 days |
+| `healthStatus` | `No data` (0 scans) · `Optimal` (≥80% healthy, no active alert) · `Attention` (≥50%) · `Critical` |
+| `trends.scansChangePct` | scans this period vs the previous period of equal length (`null` if none before) |
+| `trends.healthyChangePoints` | healthy % this week minus last week (`null` if either week is empty) |
+| `trends.pressure` | diseased share of the period: `None` · `Low` (<20%) · `Moderate` (<50%) · `High` |
+| `recommendation` | reference advice for the period's most frequent disease (rule-based, not AI) |
+| `/cucumber/risk` | rule-based from the temperature/humidity ranges in the disease data; **not** a weather forecast. `humidityAlert` uses the farm's threshold (default 80%) |
+
+MongoDB collections: `cucumber_predictions`, `cucumber_diseases` (synced at startup), `profiles`, `farm_settings`.
+
+---
+
 ## 4. Checking the real model (do this once Member 2's files are in place)
 
 This covers Week 2 item 09 ("sanity check after moving the model into the API environment") and the integration check "backend verifies preprocessing matches training".
@@ -200,14 +303,24 @@ backend/
     database.py          optional MongoDB connection
     schemas.py           request/response models (the API contract)
     core/security.py     bcrypt + JWT
+    core/owner.py        who owns data: Bearer token or X-Device-Id
+    schemas_cucumber.py  cucumber API contract (camelCase except /predict/cucumber)
     services/
       preprocessing.py   decode, validate, resize (matches tf.image.resize), scale
-      model_service.py   loads .tflite/.keras, runs inference, top-k
+      model_service.py   loads .tflite/.keras, runs inference, top-k (one instance per crop)
+      inference.py       shared upload validation + error mapping for every crop
+      cucumber_service.py    cucumber result building, history, CSV export
+      cucumber_analytics.py  Home stats + Insights
+      cucumber_risk.py       rule-based mildew risk
+      profile_service.py     profile + farm settings
     data/diseases.py     label → display name + reference info
-    routers/             health, predict, predictions, diseases, auth
-  scripts/               sanity_check.py, api_evidence.py
+    data/cucumber_diseases.py  cucumber keys/reference info (mirrors the app)
+    routers/             health, predict, predictions, diseases, auth, profile
+    routers/cucumber/    predict, history, dashboard, farm, reference
+  scripts/               sanity_check.py, api_evidence.py, seed_cucumber_demo.py
   tests/                 pytest suite + tiny test model
   models/                put the real model files here (git-ignored)
+  models/cucumber/       cucumber model files (git-ignored)
 ```
 
 **Limitation:** reported accuracy comes from the controlled PlantVillage test set and does not measure field performance. Field-oriented evaluation (PlantDoc) is the next phase.

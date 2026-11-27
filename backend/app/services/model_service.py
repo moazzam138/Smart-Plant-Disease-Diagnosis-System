@@ -1,22 +1,27 @@
 """Model loading and inference (Week 2 items 03, 05, 06).
 
 The model is loaded ONCE at application startup and kept in memory.
+One `ModelService` instance serves one crop; each is described by a `ModelSpec`
+(paths, name, preprocessing, label -> display-name function). The tomato and
+cucumber services are created at the bottom of this file.
+
 Supported formats:
   * .tflite         -> LiteRT (ai-edge-litert), falls back to tensorflow if installed
   * .keras / .h5    -> requires full TensorFlow (pip install tensorflow)
 """
+import hashlib
 import json
 import logging
-import random
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import numpy as np
 
 from app.config import settings
-from app.data.diseases import display_name
+from app.data import cucumber_diseases, diseases
 from app.services.preprocessing import decode_image, preprocess
 
 log = logging.getLogger("smart_tomato.model")
@@ -39,6 +44,46 @@ PLANTVILLAGE_TOMATO_CLASSES = [
 
 class ModelNotReadyError(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    """Everything that differs between the crop models."""
+
+    crop: str
+    model_path: str
+    class_names_path: str
+    name: str
+    preprocessing: str
+    use_mock: bool
+    mock_classes: list[str]
+    display_name: Callable[[str], str]
+
+
+def tomato_spec() -> ModelSpec:
+    return ModelSpec(
+        crop="tomato",
+        model_path=settings.MODEL_PATH,
+        class_names_path=settings.CLASS_NAMES_PATH,
+        name=settings.MODEL_NAME,
+        preprocessing=settings.PREPROCESSING,
+        use_mock=settings.USE_MOCK_MODEL,
+        mock_classes=PLANTVILLAGE_TOMATO_CLASSES,
+        display_name=diseases.display_name,
+    )
+
+
+def cucumber_spec() -> ModelSpec:
+    return ModelSpec(
+        crop="cucumber",
+        model_path=settings.CUCUMBER_MODEL_PATH,
+        class_names_path=settings.CUCUMBER_CLASS_NAMES_PATH,
+        name=settings.CUCUMBER_MODEL_NAME,
+        preprocessing=settings.CUCUMBER_PREPROCESSING,
+        use_mock=settings.CUCUMBER_USE_MOCK_MODEL,
+        mock_classes=cucumber_diseases.MOCK_CLASSES,
+        display_name=cucumber_diseases.display_name,
+    )
 
 
 def load_class_names(path: Path) -> list[str]:
@@ -131,9 +176,14 @@ class _KerasBackend:
 
 
 class ModelService:
-    """Holds the loaded model. One instance per process, created at startup."""
+    """Holds one loaded model. One instance per crop per process, loaded at startup.
 
-    def __init__(self):
+    The spec is read on every `load()` (not in `__init__`) so changed settings
+    take effect on reload."""
+
+    def __init__(self, spec_factory: Callable[[], ModelSpec] = tomato_spec):
+        self._spec_factory = spec_factory
+        self.spec = spec_factory()
         self.backend = None
         self.class_names: list[str] = []
         self.loaded = False
@@ -145,10 +195,13 @@ class ModelService:
 
     # ---------- loading ----------
     def load(self) -> None:
-        model_path = settings.resolve(settings.MODEL_PATH)
-        classes_path = settings.resolve(settings.CLASS_NAMES_PATH)
+        self.spec = spec = self._spec_factory()
+        self.backend, self.class_names, self.is_mock, self.loaded = None, [], False, False
+        self.input_hw = (settings.IMAGE_SIZE, settings.IMAGE_SIZE)
+        model_path = settings.resolve(spec.model_path)
+        classes_path = settings.resolve(spec.class_names_path)
         try:
-            if settings.USE_MOCK_MODEL:
+            if spec.use_mock:
                 self._load_mock(classes_path)
                 return
             if not model_path.exists():
@@ -171,33 +224,46 @@ class ModelService:
             self.runtime = self.backend.runtime
             self.loaded, self.error = True, None
             log.info(
-                "Model loaded: %s | %d classes | input %sx%s | preprocessing=%s | runtime=%s",
-                model_path.name, len(self.class_names), *self.input_hw,
-                settings.PREPROCESSING, self.runtime,
+                "[%s] Model loaded: %s | %d classes | input %sx%s | preprocessing=%s | runtime=%s",
+                spec.crop, model_path.name, len(self.class_names), *self.input_hw,
+                spec.preprocessing, self.runtime,
             )
         except Exception as exc:
             self.loaded = False
             self.error = f"{type(exc).__name__}: {exc}"
-            log.error("Model NOT loaded - /predict will return 503. %s", self.error)
+            log.error("[%s] Model NOT loaded - prediction will return 503. %s", spec.crop, self.error)
 
     def _load_mock(self, classes_path: Path) -> None:
         try:
             self.class_names = load_class_names(classes_path)
         except Exception:
-            self.class_names = list(PLANTVILLAGE_TOMATO_CLASSES)
-        self.is_mock, self.loaded, self.runtime = True, True, "mock"
-        log.warning("USE_MOCK_MODEL=true: predictions are RANDOM. Never use this for evidence.")
+            self.class_names = list(self.spec.mock_classes)
+        self.is_mock, self.loaded, self.runtime, self.error = True, True, "mock", None
+        log.warning("[%s] Mock model: predictions are RANDOM. Never use this for evidence.", self.spec.crop)
+
+    @property
+    def model_name(self) -> str:
+        return "mock" if self.is_mock else self.spec.name
+
+    def _mock_probs(self, data: bytes) -> np.ndarray:
+        """Random but repeatable: the same photo always gets the same answer, and
+        every class is equally likely to come up across different photos."""
+        seed = int.from_bytes(hashlib.sha256(data).digest()[:8], "big")
+        rng = np.random.default_rng(seed)
+        probs = rng.dirichlet(np.ones(len(self.class_names)) * 0.3)
+        probs[rng.integers(len(probs))] += rng.uniform(0.6, 4.0)
+        return probs / probs.sum()
 
     def info(self) -> dict:
         return {
             "loaded": self.loaded,
-            "name": "mock" if self.is_mock else settings.MODEL_NAME,
+            "name": self.model_name,
             "is_mock": self.is_mock,
-            "file": Path(settings.MODEL_PATH).name,
+            "file": Path(self.spec.model_path).name,
             "runtime": self.runtime,
             "num_classes": len(self.class_names),
             "input_size": list(self.input_hw),
-            "preprocessing": settings.PREPROCESSING,
+            "preprocessing": self.spec.preprocessing,
             "error": self.error,
         }
 
@@ -210,11 +276,9 @@ class ModelService:
 
         start = time.perf_counter()
         if self.is_mock:
-            probs = np.random.dirichlet(np.ones(len(self.class_names)) * 0.3)
-            probs[random.randrange(len(probs))] += 1.0
-            probs = probs / probs.sum()
+            probs = self._mock_probs(data)
         else:
-            batch = preprocess(img, *self.input_hw, settings.PREPROCESSING)
+            batch = preprocess(img, *self.input_hw, self.spec.preprocessing)
             with self._lock:
                 raw = self.backend.run(batch)
             probs = _softmax_if_needed(np.asarray(raw).reshape(-1))
@@ -224,7 +288,7 @@ class ModelService:
         top = [
             {
                 "label": self.class_names[i],
-                "display_name": display_name(self.class_names[i]),
+                "display_name": self.spec.display_name(self.class_names[i]),
                 "confidence": round(float(probs[i]), 4),
             }
             for i in order[: max(1, settings.TOP_K)]
@@ -240,4 +304,5 @@ class ModelService:
         }
 
 
-model_service = ModelService()
+model_service = ModelService(tomato_spec)
+cucumber_model_service = ModelService(cucumber_spec)
